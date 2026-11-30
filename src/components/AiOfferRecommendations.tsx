@@ -41,9 +41,11 @@ const getFallbackTodayDisplay = () => {
 export function AiOfferRecommendations({
   offers,
   onSelectOffer,
+  source = 'ai-recommendation',
 }: {
   offers: Offer[];
   onSelectOffer?: (offer: Offer) => void;
+  source?: string;
 }) {
   const [dailyStatusMap, setDailyStatusMap] = useState<Record<string, DailyOfferStatus>>({});
   const fallbackNow = getFallbackTodayDisplay();
@@ -75,41 +77,16 @@ export function AiOfferRecommendations({
     };
   }, [offers]);
 
-  const handleOpenOffer = (
-    e?: React.MouseEvent,
-    offerId?: string,
-    directUrl?: string
-  ) => {
-    if (e) {
-      e.preventDefault();
-      e.stopPropagation();
+  const buildOfferHref = (offer: Offer) => {
+    const cleanId = offer.id?.trim();
+    if (cleanId) {
+      return `/api/go?offerId=${encodeURIComponent(cleanId)}&source=${encodeURIComponent(source)}`;
     }
-
-    const cleanId = offerId?.trim();
-    const targetUrl = cleanId
-      ? `/api/go?offerId=${encodeURIComponent(cleanId)}&source=ai-recommendation`
-      : (directUrl || '/api/go?offerId=revolut-standard&source=ai-recommendation');
-
-    try {
-      const newTab = window.open(targetUrl, '_blank', 'noopener,noreferrer');
-      if (!newTab || newTab.closed || typeof newTab.closed === 'undefined') {
-        const tempAnchor = document.createElement('a');
-        tempAnchor.href = targetUrl;
-        tempAnchor.target = '_blank';
-        tempAnchor.rel = 'noopener noreferrer';
-        tempAnchor.style.display = 'none';
-        document.body.appendChild(tempAnchor);
-        tempAnchor.click();
-        setTimeout(() => {
-          if (document.body.contains(tempAnchor)) {
-            document.body.removeChild(tempAnchor);
-          }
-        }, 100);
-      }
-    } catch (err) {
-      console.error('Błąd otwierania oferty w nowej karcie:', err);
-      window.open(targetUrl, '_blank');
+    const rawUrl = offer.url?.trim();
+    if (rawUrl && (/^https?:\/\//i.test(rawUrl) || rawUrl.startsWith('/api/go'))) {
+      return rawUrl;
     }
+    return `/api/go?offerId=revolut-standard&source=${encodeURIComponent(source)}`;
   };
 
   const getEngagingReasoning = (offer: Offer) => {
@@ -387,39 +364,25 @@ export function AiOfferRecommendations({
                       </span>
                     </div>
 
-                    {onSelectOffer ? (
-                      <button
-                        type="button"
-                        onClick={() => onSelectOffer(offer)}
-                        className="group/btn relative flex flex-col items-center justify-center w-full py-4 px-6 bg-gradient-to-r from-[#DC143C] via-[#ff1a4b] to-[#b01030] hover:from-[#ff1a4b] hover:to-[#DC143C] text-white font-black text-base sm:text-lg rounded-2xl shadow-[0_12px_30px_rgba(220,20,60,0.45)] transform hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-300 uppercase tracking-tight overflow-hidden cursor-pointer"
-                      >
-                        <span className="relative z-10 flex items-center justify-center gap-2.5">
-                          <span>{params.ctaTitle}</span>
-                          <ArrowRight size={20} className="group-hover/btn:translate-x-1.5 transition-transform" />
-                        </span>
-                        <span className="relative z-10 text-[10px] text-white/90 font-normal normal-case tracking-normal mt-0.5">
-                          {params.isMortgage ? 'Przekierowanie do oficjalnego wniosku banku' : 'Bezpieczne przekierowanie do oferty partnera'}
-                        </span>
-                        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/25 to-transparent -translate-x-full group-hover/btn:animate-[shimmer_1.5s_infinite]"></div>
-                      </button>
-                    ) : (
-                      <a
-                        href={offer.url || `/api/go?offerId=${encodeURIComponent(offer.id)}&source=ai-recommendation`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={(e) => handleOpenOffer(e, offer.id, offer.url)}
-                        className="group/btn relative flex flex-col items-center justify-center w-full py-4 px-6 bg-gradient-to-r from-[#DC143C] via-[#ff1a4b] to-[#b01030] hover:from-[#ff1a4b] hover:to-[#DC143C] text-white font-black text-base sm:text-lg rounded-2xl shadow-[0_12px_30px_rgba(220,20,60,0.45)] transform hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-300 uppercase tracking-tight overflow-hidden cursor-pointer"
-                      >
-                        <span className="relative z-10 flex items-center justify-center gap-2.5">
-                          <span>{params.ctaTitle}</span>
-                          <ArrowRight size={20} className="group-hover/btn:translate-x-1.5 transition-transform" />
-                        </span>
-                        <span className="relative z-10 text-[10px] text-white/90 font-normal normal-case tracking-normal mt-0.5">
-                          {params.isMortgage ? 'Przekierowanie do oficjalnego wniosku banku' : 'Bezpieczne przekierowanie do oferty partnera'}
-                        </span>
-                        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/25 to-transparent -translate-x-full group-hover/btn:animate-[shimmer_1.5s_infinite]"></div>
-                      </a>
-                    )}
+                    <a
+                      href={buildOfferHref(offer)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectOffer?.(offer);
+                      }}
+                      className="group/btn relative flex flex-col items-center justify-center w-full py-4 px-6 bg-gradient-to-r from-[#DC143C] via-[#ff1a4b] to-[#b01030] hover:from-[#ff1a4b] hover:to-[#DC143C] text-white font-black text-base sm:text-lg rounded-2xl shadow-[0_12px_30px_rgba(220,20,60,0.45)] transform hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-300 uppercase tracking-tight overflow-hidden cursor-pointer"
+                    >
+                      <span className="relative z-10 flex items-center justify-center gap-2.5">
+                        <span>{params.ctaTitle}</span>
+                        <ArrowRight size={20} className="group-hover/btn:translate-x-1.5 transition-transform" />
+                      </span>
+                      <span className="relative z-10 text-[10px] text-white/90 font-normal normal-case tracking-normal mt-0.5">
+                        {params.isMortgage ? 'Przekierowanie do oficjalnego wniosku banku' : 'Bezpieczne przekierowanie do oferty partnera'}
+                      </span>
+                      <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/25 to-transparent -translate-x-full group-hover/btn:animate-[shimmer_1.5s_infinite]"></div>
+                    </a>
                   </div>
 
                   {/* Rzeczywiste dane z trackera + bezpieczeństwo połączenia */}

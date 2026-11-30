@@ -245,7 +245,7 @@ export interface MortgageOfferItem {
   features: string[];
   url: string;
 }
-// Zasada routingu: Linki do ofert ZAWSZE otwierane w nowej karcie z e.preventDefault() + e.stopPropagation() via handleOpenOffer()`;
+// Zasada routingu: Linki do ofert ZAWSZE otwierane w nowej karcie natywnym <a> z target="_blank" rel="noopener noreferrer" oraz e.stopPropagation() (bez e.preventDefault() i bez nawigacji SPA)`;
           } else if (comp.includes("account") || comp.includes("konta")) {
             resultText = `// Kontrakt BankAccountsHub.tsx
 export interface BankAccountOffer {
