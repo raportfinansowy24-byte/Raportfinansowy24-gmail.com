@@ -1,5 +1,4 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   CreditCard, 
   Gift, 
@@ -20,6 +19,7 @@ import {
 } from 'lucide-react';
 import { fetchOffersFromApi } from '../services/apiClient';
 import { useViewMode } from '../context/ViewModeContext';
+import { recordCalculationVisit } from '../lib/userSessionState';
 
 interface BankAccountOffer {
   id: string;
@@ -54,7 +54,7 @@ const CURATED_BANK_OFFERS: BankAccountOffer[] = [
       'Ponad 70 milionów użytkowników'
     ],
     requirements: 'Weryfikacja tożsamości online w 5 minut',
-    url: 'https://revolut.com/referral/?referral-code=tomasz52u!APR1-26-AR&geo-redirect',
+    url: '/api/go?offerId=revolut-standard&source=accounts',
     isPopular: true,
     isBestBonus: true
   },
@@ -74,26 +74,46 @@ const CURATED_BANK_OFFERS: BankAccountOffer[] = [
       'Szybkie płatności Apple Pay, Google Pay, Garmin Pay'
     ],
     requirements: 'Otwarcie konta przez selfie lub e-Dowód + min. 5 płatności kartą',
-    url: 'https://toomasz-money.oferty-kredytowe.pl/konta-osobiste',
+    url: '/api/go?offerId=mbank-ekonto&source=accounts',
     isPopular: true
   },
   {
-    id: 'santander-konto-jakie-chce',
-    name: 'Konto Santander z nagrodami',
-    bankName: 'Santander Bank Polska',
+    id: 'pekao-przekorzystne',
+    name: 'Konto Przekorzystne – Bank Pekao S.A.',
+    bankName: 'Bank Pekao S.A.',
     category: 'bonus',
-    monthlyFee: '0 zł (przy wpływie min. 300 zł)',
-    cardFee: '0 zł (przy 1 transakcji)',
-    cashBonus: 'Do 600 zł w bonusach i voucherach',
-    interestRate: '6.5% na lokacie mobilnej',
+    monthlyFee: '0 zł bezwarunkowo',
+    cardFee: '0 zł (przy 1 płatności i wpływie 500 zł)',
+    cashBonus: 'Do 300 zł premii + do 2400 zł w promocjach',
+    interestRate: '7.0% na Koncie Oszczędnościowym',
     highlights: [
-      'Wysoka premia gotówkowa podzielona na proste etapy',
-      'Zwrot do 300 zł rocznie za rachunki domowe (prąd, gaz, internet)',
-      'Darmowe przelewy natychmiastowe Express Elixir',
-      'Korzystne pakiety wielowalutowe'
+      '0 zł za prowadzenie konta i złotą kartę wielowalutową',
+      'Wypłaty ze wszystkich bankomatów w Polsce i za granicą',
+      'Wysokie 7.0% w skali roku na Koncie Oszczędnościowym',
+      'Wygodna aplikacja PeoPay z autoryzacją biometryczną'
     ],
-    requirements: 'Wpływ min. 1000 zł i min. 3 płatności kartą/BLIK w miesiącu',
-    url: 'https://toomasz-money.oferty-kredytowe.pl/konta-osobiste'
+    requirements: 'Otwarcie konta online przez selfie lub e-Dowód i aktywność kartą',
+    url: '/api/go?offerId=pekao-przekorzystne&source=accounts',
+    isBestBonus: true
+  },
+  {
+    id: 'pko-konto-za-zero',
+    name: 'PKO Konto za Zero – PKO Bank Polski',
+    bankName: 'PKO Bank Polski',
+    category: 'personal',
+    monthlyFee: '0 zł bezwarunkowo',
+    cardFee: '0 zł (przy 5 płatnościach kartą/BLIK)',
+    cashBonus: 'Nawet do 900 zł w bonusach i zwrotach',
+    interestRate: '4.0% na Koncie Oszczędnościowym Plus',
+    highlights: [
+      '0 zł za prowadzenie rachunku bez dodatkowych warunków',
+      'Dostęp do największej sieci oddziałów i bankomatów w Polsce',
+      'Aplikacja IKO wielokrotnie nagradzana za szybkość i wygodę',
+      'Zniżki i rabaty w programie lojalnościowym PKO'
+    ],
+    requirements: 'Złożenie wniosku online i transakcje bezgotówkowe',
+    url: '/api/go?offerId=pko-konto-za-zero&source=accounts',
+    isPopular: true
   },
   {
     id: 'velobank-konto',
@@ -111,7 +131,7 @@ const CURATED_BANK_OFFERS: BankAccountOffer[] = [
       'Wypłata odsetek co miesiąc na Twoje konto'
     ],
     requirements: 'Wyrażenie zgód marketingowych i comiesięczne zakupy kartą',
-    url: 'https://toomasz-money.oferty-kredytowe.pl/konta-oszczednosciowe',
+    url: '/api/go?offerId=velobank-konto&source=accounts',
     isBestBonus: true
   },
   {
@@ -121,7 +141,7 @@ const CURATED_BANK_OFFERS: BankAccountOffer[] = [
     category: 'personal',
     monthlyFee: '0 zł bezwarunkowo',
     cardFee: '0 zł (przy min. 5 płatnościach)',
-    cashBonus: 'Do 500 zł premii na start',
+    cashBonus: 'Nawet do 1000 zł premii w promocjach',
     interestRate: '6.0% do 100 000 zł',
     highlights: [
       '0 zł za wszystkie bankomaty w Polsce i na świecie (po 5 płatnościach)',
@@ -130,35 +150,32 @@ const CURATED_BANK_OFFERS: BankAccountOffer[] = [
       'Wygodne zarządzanie subskrypcjami w aplikacji'
     ],
     requirements: 'Aktywacja aplikacji mobilnej i zasilenie konta',
-    url: 'https://toomasz-money.oferty-kredytowe.pl/konta-osobiste'
+    url: '/api/go?offerId=millennium-360&source=accounts'
   },
   {
-    id: 'ing-direct',
-    name: 'Konto z Lwem Direct – ING Bank Śląski',
-    bankName: 'ING',
-    category: 'personal',
-    monthlyFee: '0 zł bezwarunkowo',
+    id: 'alior-konto',
+    name: 'Alior Konto z Nagrodami – Alior Bank',
+    bankName: 'Alior Bank',
+    category: 'bonus',
+    monthlyFee: '0 zł (przy wpływie min. 1500 zł)',
     cardFee: '0 zł (przy płatnościach min. 300 zł)',
-    cashBonus: 'Do 500 zł premii gotówkowej',
-    interestRate: '6.0% na Otwartym Koncie Oszczędnościowym',
+    cashBonus: 'Do 1300 zł łącznych korzyści i premii',
+    interestRate: '5.5% na koncie oszczędnościowym',
     highlights: [
-      'Wyjątkowo przejrzysta aplikacja Moje ING z analizatorem wydatków',
-      'Autorskie moduły celów oszczędnościowych Smart Saver',
-      'Darmowe wpłaty i wypłaty we wpłatomatach ING i Planet Cash',
-      'Programy rabatowe i zniżki na zakupy'
+      '11 bezpłatnych korzyści do elastycznego wyboru w aplikacji',
+      'Brak prowizji za przewalutowanie przy płatnościach zagranicznych',
+      'Darmowe wpłaty i wypłaty w oddziałach Alior Banku',
+      'Płatności telefonem, zegarkiem i kodami BLIK'
     ],
-    requirements: 'Zalogowanie do aplikacji i wykonanie transakcji bezgotówkowych',
-    url: 'https://toomasz-money.oferty-kredytowe.pl/konta-osobiste'
+    requirements: 'Otwarcie konta online i regularne comiesięczne zasilenie',
+    url: '/api/go?offerId=alior-konto&source=accounts'
   }
 ];
 
-import { recordCalculationVisit } from '../lib/userSessionState';
-
 export const BankAccountsHub: React.FC = () => {
-  const navigate = useNavigate();
   const { isBrowserMode } = useViewMode();
 
-  const savedKonta = React.useMemo(() => {
+  const savedKonta = useMemo(() => {
     try {
       const raw = localStorage.getItem('rf24_konta_state');
       if (raw) {
@@ -210,7 +227,87 @@ export const BankAccountsHub: React.FC = () => {
     }
   };
 
-  const filteredOffers = CURATED_BANK_OFFERS.filter(offer => {
+  const handleOpenOffer = (
+    e?: React.MouseEvent,
+    offerId?: string,
+    directUrl?: string
+  ) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+
+    const cleanId = offerId?.trim();
+    const targetUrl = cleanId
+      ? `/api/go?offerId=${encodeURIComponent(cleanId)}&source=accounts`
+      : (directUrl || '/api/go?offerId=revolut-standard&source=accounts');
+
+    try {
+      // Bezpieczne otwarcie w nowej karcie z pełną izolacją bezpieczeństwa (noopener, noreferrer)
+      // Zapobiega blokowaniu przez piaskownicę iframe oraz utracie stanu SPA
+      const newTab = window.open(targetUrl, '_blank', 'noopener,noreferrer');
+      if (!newTab || newTab.closed || typeof newTab.closed === 'undefined') {
+        const tempAnchor = document.createElement('a');
+        tempAnchor.href = targetUrl;
+        tempAnchor.target = '_blank';
+        tempAnchor.rel = 'noopener noreferrer';
+        tempAnchor.style.display = 'none';
+        document.body.appendChild(tempAnchor);
+        tempAnchor.click();
+        setTimeout(() => {
+          if (document.body.contains(tempAnchor)) {
+            document.body.removeChild(tempAnchor);
+          }
+        }, 100);
+      }
+    } catch (err) {
+      console.error('Błąd otwierania oferty konta w nowej karcie:', err);
+      window.open(targetUrl, '_blank');
+    }
+  };
+
+  const [liveAccountOffers, setLiveAccountOffers] = useState<BankAccountOffer[]>([]);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function loadLiveAccounts() {
+      try {
+        const fetched = await fetchOffersFromApi({ goal: 'account' });
+        if (isMounted && Array.isArray(fetched) && fetched.length > 0) {
+          const mapped: BankAccountOffer[] = fetched
+            .filter(o => !CURATED_BANK_OFFERS.some(c => c.id === o.id))
+            .map(o => ({
+              id: o.id,
+              name: o.name,
+              bankName: o.name.split('–')[0]?.split('-')[0]?.trim() || 'Bank',
+              category: o.category?.toLowerCase().includes('oszczędn') ? 'savings' : 'personal',
+              monthlyFee: o.params?.['prowadzenie'] || o.params?.['opłata'] || '0 zł',
+              cardFee: o.params?.['karta'] || '0 zł',
+              cashBonus: o.comment || 'Sprawdzona oferta',
+              interestRate: o.params?.['oprocentowanie'] || undefined,
+              highlights: o.features && o.features.length > 0 ? o.features : [
+                'Szybkie otwarcie konta przez internet',
+                '0 zł za prowadzenie rachunku',
+                'Nowoczesna aplikacja mobilna'
+              ],
+              requirements: 'Złożenie wniosku online z dowodem osobistym',
+              url: `/api/go?offerId=${encodeURIComponent(o.id)}&source=accounts`
+            }));
+          setLiveAccountOffers(mapped);
+        }
+      } catch (e) {
+        console.error('Błąd pobierania ofert dla kont bankowych:', e);
+      }
+    }
+    loadLiveAccounts();
+    return () => { isMounted = false; };
+  }, []);
+
+  const allAccountOffers = useMemo(() => {
+    return [...CURATED_BANK_OFFERS, ...liveAccountOffers];
+  }, [liveAccountOffers]);
+
+  const filteredOffers = allAccountOffers.filter(offer => {
     if (filter !== 'all' && offer.category !== filter && !(filter === 'bonus' && offer.cashBonus)) {
       return false;
     }
@@ -306,7 +403,7 @@ export const BankAccountsHub: React.FC = () => {
                 : 'bg-white/5 hover:bg-white/10 text-zinc-300 border border-white/10'
             }`}
           >
-            Wszystkie oferty ({CURATED_BANK_OFFERS.length})
+            Wszystkie oferty ({allAccountOffers.length})
           </button>
 
           <button
@@ -446,6 +543,7 @@ export const BankAccountsHub: React.FC = () => {
                 href={offer.url}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={(e) => handleOpenOffer(e, offer.id, offer.url)}
                 className="px-4 py-2.5 rounded-xl bg-[#DC143C] hover:bg-[#b01030] text-white font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-md shadow-[#DC143C]/20 shrink-0 active:scale-95"
               >
                 <span>Otwórz z premią</span>

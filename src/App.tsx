@@ -53,7 +53,7 @@ function AppContent() {
   const isProtocolActive = location.pathname === '/protokol' || location.pathname === '/funnel' || location.pathname === '/lejek' || location.pathname === '/audyt';
   const isLoanActive = location.pathname === '/loan';
   const isKontaActive = location.pathname === '/konta' || location.pathname === '/banki' || location.pathname === '/konta-bankowe';
-  const isMortgageActive = location.pathname === '/mortgage';
+  const isMortgageActive = location.pathname === '/mortgage' || location.pathname === '/hipoteka' || location.pathname === '/kredyt-hipoteczny';
   const isSavingsActive = location.pathname === '/savings';
   const isAboutActive = location.pathname === '/o-nas' || location.pathname === '/about' || location.pathname === '/about-us';
 
@@ -183,7 +183,7 @@ function AppContent() {
                 <LoanCalculator />
               </motion.div>
             )}
-            {location.pathname === '/mortgage' && (
+            {isMortgageActive && (
               <motion.div
                 key="mortgage"
                 initial={{ opacity: 0, y: 10 }}

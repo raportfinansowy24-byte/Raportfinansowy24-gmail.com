@@ -525,6 +525,45 @@ export function MortgageSimulator() {
     }
   };
 
+  const handleOpenOffer = (
+    e?: React.MouseEvent,
+    offerId?: string,
+    directUrl?: string
+  ) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+
+    const cleanId = offerId?.trim();
+    const targetUrl = cleanId
+      ? `/api/go?offerId=${encodeURIComponent(cleanId)}&source=mortgage`
+      : (directUrl || '/api/go?offerId=m2m-2160&source=mortgage');
+
+    try {
+      // Bezpieczne otwarcie w nowej karcie z pełną izolacją bezpieczeństwa (noopener, noreferrer)
+      // Zapobiega unieważnianiu stanu React Routera, zamykaniu aktywnego widoku i resetowaniu symulacji
+      const newTab = window.open(targetUrl, '_blank', 'noopener,noreferrer');
+      if (!newTab || newTab.closed || typeof newTab.closed === 'undefined') {
+        const tempAnchor = document.createElement('a');
+        tempAnchor.href = targetUrl;
+        tempAnchor.target = '_blank';
+        tempAnchor.rel = 'noopener noreferrer';
+        tempAnchor.style.display = 'none';
+        document.body.appendChild(tempAnchor);
+        tempAnchor.click();
+        setTimeout(() => {
+          if (document.body.contains(tempAnchor)) {
+            document.body.removeChild(tempAnchor);
+          }
+        }, 100);
+      }
+    } catch (err) {
+      console.error('Błąd otwierania oferty w nowej karcie:', err);
+      window.open(targetUrl, '_blank');
+    }
+  };
+
   return (
     <div className="flex flex-col gap-6 w-full pb-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
       {/* Header Section */}
@@ -794,6 +833,7 @@ export function MortgageSimulator() {
             <div id="matched-offer-section" className="mt-4 animate-in fade-in slide-in-from-bottom-8 duration-1000">
               <AiOfferRecommendations 
                 offers={[matchedOffer]} 
+                onSelectOffer={(offer) => handleOpenOffer(undefined, offer.id, offer.url)}
               />
             </div>
           )}
@@ -998,6 +1038,7 @@ export function MortgageSimulator() {
                     href={`/api/go?offerId=${encodeURIComponent(bankOffer.id)}&source=mortgage`}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={(e) => handleOpenOffer(e, bankOffer.id, bankOffer.url)}
                     className="w-full py-3 px-4 rounded-xl bg-[#DC143C] hover:bg-[#b01030] text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-md shadow-[#DC143C]/20 transition-all cursor-pointer active:scale-95 text-center"
                   >
                     <span>Złóż wniosek w banku</span>

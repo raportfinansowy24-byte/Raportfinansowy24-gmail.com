@@ -1,0 +1,62 @@
+name: Codzienna paczka materiałów ofertowych (12:00 PL)
+
+on:
+  schedule:
+    # 10:00 UTC (12:00 CEST latem) oraz 11:00 UTC (12:00 CET zimą)
+    # Krok weryfikacji pilnuje, aby wysyłka wykonała się dokładnie o 12:xx czasu warszawskiego.
+    - cron: '0 10,11 * * *'
+  workflow_dispatch:
+    inputs:
+      category:
+        description: 'Opcjonalny slug kategorii (np. konta-osobiste lub puste = rotacja wszystkich)'
+        required: false
+        default: ''
+      limit:
+        description: 'Maksymalna liczba ofert w paczce'
+        required: false
+        default: '8'
+
+jobs:
+  trigger-daily-batch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sprawdź czas lokalny w Polsce (Europe/Warsaw == 12)
+        id: check_time
+        run: |
+          HOUR_PL=$(TZ="Europe/Warsaw" date +%H)
+          echo "Aktualna godzina w Polsce: $HOUR_PL"
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$HOUR_PL" != "12" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "Pomijam uruchomienie (poza godziną 12:00 czasu polskiego)."
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Wywołaj endpoint tworzenia paczki i wysyłki na Telegrama
+        if: steps.check_time.outputs.run == 'true'
+        env:
+          WAREHOUSE_APP_URL: ${{ secrets.WAREHOUSE_APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$WAREHOUSE_APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Brak sekretów WAREHOUSE_APP_URL lub CRON_SECRET w ustawieniach repozytorium GitHub."
+            exit 1
+          fi
+
+          TARGET_URL="${WAREHOUSE_APP_URL%/}/api/cron/daily"
+          PAYLOAD=$(printf '{"category":"%s","limit":%s,"sendToTelegram":true,"trigger":"github-actions"}' \
+            "${{ github.event.inputs.category }}" \
+            "${{ github.event.inputs.limit || '8' }}")
+
+          HTTP_CODE=$(curl -sS -o response.json -w "%{http_code}" \
+            -X POST "$TARGET_URL" \
+            -H "Content-Type: application/json" \
+            -H "x-cron-secret: $CRON_SECRET" \
+            -d "$PAYLOAD")
+
+          echo "Odpowiedź HTTP: $HTTP_CODE"
+          cat response.json
+
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+            exit 1
+          fi

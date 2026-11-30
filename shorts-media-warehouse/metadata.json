@@ -1,0 +1,8 @@
+{
+  "name": "Shorts-Media-Warehouse",
+  "description": "Niezależny agent 9:16 zbierający materiały reklamowe ofert finansowych o 12:00 PL z akceptacją na Telegramie i automatycznym zapisem na Google Drive.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

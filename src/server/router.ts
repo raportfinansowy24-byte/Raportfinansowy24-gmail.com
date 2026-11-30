@@ -1,4 +1,6 @@
-import { fetchOffersFromPanel, ScrapedOffer } from './scraper.js';
+import { fetchOffersFromPanel, OFFER_CATEGORIES, ScrapedOffer } from './scraper.js';
+
+export { OFFER_CATEGORIES };
 
 export interface Offer {
   id: string;
@@ -16,7 +18,7 @@ let cachedOffers: Offer[] = [];
 let lastFetchTime = 0;
 const CACHE_DURATION_MS = 1000 * 60 * 60; // 1 godzina
 
-async function getLiveOffers(): Promise<Offer[]> {
+export async function getLiveOffers(): Promise<Offer[]> {
   const now = Date.now();
   
   // Zwróć z cache jeśli są aktualne
@@ -75,6 +77,98 @@ async function getLiveOffers(): Promise<Offer[]> {
       features: ["Inwestuj od 1 EUR", "Akcje, krypto i towary", "Lokaty terminowe"],
       comment: "Tanie inwestowanie"
     });
+
+    // Gwarantowane oferty kont bankowych (Partner M2M & Direct)
+    // Gwarantowane oferty kont bankowych (Partner M2M & Direct - 100% aktywne kampanie z kodem 302 do banku)
+    const accountBaseOffers: Offer[] = [
+      {
+        id: "revolut-standard",
+        name: "Revolut – Nowoczesne Konto Wielowalutowe",
+        category: "konta-osobiste",
+        categories: ["konta-osobiste", "konta-oszczednosciowe"],
+        url: "https://revolut.com/referral/?referral-code=tomasz52u!APR1-26-AR&geo-redirect",
+        features: ["Wymiana ponad 30 walut bez spreadu", "Darmowe wypłaty z bankomatów", "Do 150 zł premii"],
+        comment: "Wielowalutowe 0 zł"
+      },
+      {
+        id: "mbank-ekonto",
+        name: "eKonto do usług – mBank",
+        category: "konta-osobiste",
+        categories: ["konta-osobiste"],
+        url: "https://tmlead.pl/redirect/388900_1498",
+        features: ["0 zł za prowadzenie", "0 zł za wypłaty BLIK", "Nawet 550 zł premii"],
+        comment: "Premia do 550 zł"
+      },
+      {
+        id: "pekao-przekorzystne",
+        name: "Konto Przekorzystne – Bank Pekao S.A.",
+        category: "konta-osobiste",
+        categories: ["konta-osobiste", "konta-oszczednosciowe"],
+        url: "https://tmlead.pl/redirect/388900_1134",
+        features: ["0 zł za prowadzenie i kartę", "Do 300 zł premii na start", "7.0% na koncie oszczędnościowym"],
+        comment: "Bonusy do 2700 zł"
+      },
+      {
+        id: "pko-konto-za-zero",
+        name: "PKO Konto za Zero – PKO Bank Polski",
+        category: "konta-osobiste",
+        categories: ["konta-osobiste"],
+        url: "https://tmlead.pl/redirect/388900_3055",
+        features: ["0 zł za konto", "Nawet 900 zł premii i zwrotów", "Aplikacja IKO #1 w Europie"],
+        comment: "Bonus do 900 zł"
+      },
+      {
+        id: "velobank-konto",
+        name: "VeloKonto – Bankowość z Cashbackiem",
+        category: "konta-osobiste",
+        categories: ["konta-osobiste", "konta-oszczednosciowe"],
+        url: "https://tmlead.pl/redirect/388900_2654",
+        features: ["7.5% na koncie oszczędnościowym", "Do 650 zł zwrotu (cashback 5%)", "0 zł bezwarunkowo"],
+        comment: "7.5% oszczędności"
+      },
+      {
+        id: "millennium-360",
+        name: "Millennium 360° – Uniwersalne Konto",
+        category: "konta-osobiste",
+        categories: ["konta-osobiste"],
+        url: "https://tmlead.pl/redirect/388900_2402",
+        features: ["0 zł za bankomaty na świecie", "Pakiet walutowy bez prowizji", "Nawet do 1000 zł w promocjach"],
+        comment: "Premia do 1000 zł"
+      },
+      {
+        id: "alior-konto",
+        name: "Alior Konto z Nagrodami – Alior Bank",
+        category: "konta-osobiste",
+        categories: ["konta-osobiste"],
+        url: "https://tmlead.pl/redirect/388900_2861",
+        features: ["Nagrody do 1300 zł", "Konto oszczędnościowe do 5,5%", "11 korzyści do wyboru"],
+        comment: "Nagrody do 1300 zł"
+      },
+      {
+        id: "santander-konto-jakie-chce",
+        name: "Konto Santander z nagrodami",
+        category: "konta-osobiste",
+        categories: ["konta-osobiste"],
+        url: "https://tmlead.pl/redirect/388900_3055",
+        features: ["Do 900 zł w bonusach", "Zwrot za rachunki domowe", "0 zł za przelewy natychmiastowe"],
+        comment: "Bonusy do 900 zł"
+      },
+      {
+        id: "ing-direct",
+        name: "Konto z Lwem Direct – ING Bank Śląski",
+        category: "konta-osobiste",
+        categories: ["konta-osobiste"],
+        url: "https://tmlead.pl/redirect/388900_1134",
+        features: ["Aplikacja bankowa #1", "Smart Saver cele oszczędnościowe", "Do 500 zł premii"],
+        comment: "Aplikacja #1"
+      }
+    ];
+
+    for (const aOffer of accountBaseOffers) {
+      if (!offers.some(o => o.id === aOffer.id)) {
+        offers.push(aOffer);
+      }
+    }
 
     // Gwarantowane oferty kredytów hipotecznych (Partner M2M)
     const mortgageBaseOffers: Offer[] = [
@@ -361,6 +455,33 @@ export async function routeOffer(offerId: string): Promise<Offer | undefined> {
     };
   }
 
+  const directMap: Record<string, string> = {
+    'revolut-standard': 'https://revolut.com/referral/?referral-code=tomasz52u!APR1-26-AR&geo-redirect',
+    'direct-revolut-personal': 'https://revolut.com/referral/?referral-code=tomasz52u!APR1-26-AR&geo-redirect',
+    'direct-revolut-savings': 'https://revolut.com/referral/?referral-code=tomasz52u!APR1-26-AR&geo-redirect',
+    'direct-revolut-investments': 'https://revolut.com/referral/?referral-code=tomasz52u!APR1-26-AR&geo-redirect',
+    'mbank-ekonto': 'https://tmlead.pl/redirect/388900_1498',
+    'pekao-przekorzystne': 'https://tmlead.pl/redirect/388900_1134',
+    'pko-konto-za-zero': 'https://tmlead.pl/redirect/388900_3055',
+    'velobank-konto': 'https://tmlead.pl/redirect/388900_2654',
+    'millennium-360': 'https://tmlead.pl/redirect/388900_2402',
+    'alior-konto': 'https://tmlead.pl/redirect/388900_2861',
+    'santander-konto-jakie-chce': 'https://tmlead.pl/redirect/388900_3055',
+    'ing-direct': 'https://tmlead.pl/redirect/388900_1134'
+  };
+
   const allOffers = await getLiveOffers();
-  return allOffers.find(o => o.id === cleanId);
+  const matched = allOffers.find(o => o.id === cleanId);
+  if (matched) return matched;
+
+  if (directMap[cleanId]) {
+    return {
+      id: cleanId,
+      name: cleanId,
+      category: "KONTA",
+      url: directMap[cleanId]
+    };
+  }
+
+  return undefined;
 }

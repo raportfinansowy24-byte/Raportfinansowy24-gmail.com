@@ -2,14 +2,19 @@ import express from "express";
 import cors from "cors";
 import rateLimit from "express-rate-limit";
 import path from "path";
-import { getOffersForProfile, routeOffer } from "./src/server/router.js";
+import { getLiveOffers, getOffersForProfile, OFFER_CATEGORIES, routeOffer } from "./src/server/router.js";
 import { trackClick, trackConversion } from "./src/server/tracker.js";
 import { searchAndFetchCompany, runGeminiCompanyDiagnostic, CURATED_COMPANIES } from "./src/server/companyService.js";
 import { referralManager } from "./src/server/referralManager.js";
 import { leadManager } from "./src/server/leadManager.js";
+import { handleMcpJsonRpc } from "./src/server/mcpServer.js";
+import { handleGitHubWebhook, handleGetSyncStatus, handleManualPrRegistration } from "./src/server/githubSync.js";
+import { createWarehouseZipBuffer } from "./src/server/warehouseExport.js";
+import { getDailyOfferStatus } from "./src/server/dailyVerification.js";
 
 async function startServer() {
   const app = express();
+  app.set("trust proxy", 1);
   const PORT = process.env.PORT ? Number(process.env.PORT) : 3000;
 
   // Configure CORS with optional whitelist from env
@@ -42,8 +47,17 @@ async function startServer() {
   });
 
   // Basic rate limiting for sensitive endpoints
-  const apiLimiter = rateLimit({ windowMs: 60 * 1000, max: 60 }); // 60 requests / minute
-  const strictLimiter = rateLimit({ windowMs: 60 * 1000, max: 10 }); // 10 requests / minute
+  const apiLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 60,
+    validate: false
+  }); // 60 requests / minute
+
+  const strictLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 10,
+    validate: false
+  }); // 10 requests / minute
 
   // Apply stricter limits to AI/chat endpoints
   app.use("/api/chat", strictLimiter);
@@ -51,6 +65,26 @@ async function startServer() {
   app.use("/api/market-pulse", apiLimiter);
   app.use("/api/go", apiLimiter);
   app.use("/api/postback", apiLimiter);
+  app.use("/api/offers/catalog", apiLimiter);
+  app.use("/api/offers/daily-status", apiLimiter);
+  app.use("/api/export", apiLimiter);
+
+  // Model Context Protocol (MCP) dla Claude, Manus, ChatGPT
+  app.post("/api/mcp", handleMcpJsonRpc);
+  app.get("/api/mcp", (_req, res) => {
+    res.json({
+      status: "active",
+      protocol: "Model Context Protocol (JSON-RPC 2.0)",
+      endpoint: "/api/mcp",
+      documentation: "Wyslij zadanie POST JSON-RPC 2.0 z metoda 'initialize', 'tools/list' lub 'tools/call'"
+    });
+  });
+
+  // GitHub Bridge & Multi-AI Webhooks
+  app.post("/api/sync/github-webhook", handleGitHubWebhook);
+  app.get("/api/sync/status", handleGetSyncStatus);
+  app.post("/api/sync/manual-pr", handleManualPrRegistration);
+
   // 1. Endpoint dla Frontendu: Zwraca dopasowane oferty na podstawie quizu
   app.post("/api/offers", async (req, res) => {
     try {
@@ -77,6 +111,87 @@ async function startServer() {
     } catch (error) {
       console.error("[API] Błąd silnika ofert:", error);
       res.status(500).json({ error: "Błąd silnika ofert" });
+    }
+  });
+
+  // 1b. Endpoint katalogowy dla aplikacji Shorts Media Warehouse (wszystkie 15 kategorii / 105+ ofert)
+  app.get("/api/offers/catalog", async (req, res) => {
+    try {
+      const configuredCatalogKey = (process.env.CATALOG_API_KEY || "").trim();
+      if (configuredCatalogKey) {
+        const headerKey = (req.headers["x-catalog-key"] as string) || "";
+        const bearer = ((req.headers.authorization as string) || "").replace(/^Bearer\s+/i, "").trim();
+        if (headerKey !== configuredCatalogKey && bearer !== configuredCatalogKey) {
+          res.status(401).json({ error: "Brak lub nieprawidłowy klucz katalogu (CATALOG_API_KEY)" });
+          return;
+        }
+      }
+
+      const allOffers = await getLiveOffers();
+      const requestedCategory = typeof req.query.category === "string" ? req.query.category.trim().toLowerCase() : "";
+      const limitRaw = typeof req.query.limit === "string" ? Number(req.query.limit) : 0;
+
+      let filtered = requestedCategory && requestedCategory !== "all"
+        ? allOffers.filter((offer) =>
+            offer.category === requestedCategory ||
+            (offer.categories && offer.categories.includes(requestedCategory))
+          )
+        : allOffers;
+
+      if (Number.isFinite(limitRaw) && limitRaw > 0) {
+        filtered = filtered.slice(0, Math.min(limitRaw, 500));
+      }
+
+      res.json({
+        total: filtered.length,
+        categoriesCount: OFFER_CATEGORIES.length,
+        categories: OFFER_CATEGORIES,
+        fetchedAt: new Date().toISOString(),
+        offers: filtered.map((offer) => ({
+          ...offer,
+          goUrl: `/api/go?offerId=${encodeURIComponent(offer.id)}&source=media-warehouse`
+        }))
+      });
+    } catch (error) {
+      console.error("[API /api/offers/catalog] Błąd pobierania katalogu ofert:", error);
+      res.status(500).json({ error: "Nie udało się pobrać katalogu ofert" });
+    }
+  });
+
+  // 1b-2. Rzetelny status dzienny oferty (odświeżany co 24h) i realne statystyki kliknięć z trackera
+  app.get("/api/offers/daily-status", async (req, res) => {
+    try {
+      const offerId = typeof req.query.offerId === "string" ? req.query.offerId : undefined;
+      const status = await getDailyOfferStatus(offerId);
+      res.json(status);
+    } catch (error) {
+      console.error("[API /api/offers/daily-status] Błąd weryfikacji dziennej:", error);
+      res.status(500).json({ error: "Nie udało się zweryfikować dziennego statusu oferty" });
+    }
+  });
+
+  // 1c. Bezpośredni eksport czystego kodu aplikacji Shorts Media Warehouse jako ZIP
+  app.get("/api/export/shorts-media-warehouse.zip", async (req, res) => {
+    try {
+      const exportSecret = (process.env.EXPORT_SECRET || "").trim();
+      if (exportSecret) {
+        const provided = ((req.headers["x-export-secret"] as string) || (req.query.key as string) || "").trim();
+        if (provided !== exportSecret) {
+          res.status(401).json({ error: "Wymagany poprawny klucz eksportu" });
+          return;
+        }
+      }
+
+      const { buffer, fileCount } = await createWarehouseZipBuffer();
+      console.log(`[ExportZIP] Wygenerowano shorts-media-warehouse.zip (${fileCount} plików, ${buffer.byteLength} B)`);
+      res.setHeader("Content-Type", "application/zip");
+      res.setHeader("Content-Disposition", 'attachment; filename="shorts-media-warehouse.zip"');
+      res.setHeader("Content-Length", String(buffer.byteLength));
+      res.setHeader("Cache-Control", "no-store");
+      res.send(buffer);
+    } catch (error) {
+      console.error("[ExportZIP] Błąd pakowania projektu:", error);
+      res.status(500).json({ error: "Nie udało się wygenerować paczki ZIP" });
     }
   });
 
@@ -109,9 +224,29 @@ async function startServer() {
       // - clickid: dodatkowa wsteczna kompatybilność z sieciami
       const redirectUrl = new URL(offer.url);
 
-      // Basic validation of redirect host (optional whitelist via env)
-      const allowedRedirectHosts = (process.env.ALLOWED_REDIRECT_HOSTS || "").split(",").map(s => s.trim()).filter(Boolean);
-      if (allowedRedirectHosts.length > 0 && !allowedRedirectHosts.includes(redirectUrl.hostname)) {
+      // Zaufane domeny sieci afiliacyjnych i partnerów
+      const defaultTrustedDomains = [
+        "tmlead.pl",
+        "revolut.com",
+        "oferty-kredytowe.pl",
+        "money2money.pl",
+        "m2m.pl",
+        "raport-finansowy24.pl"
+      ];
+
+      const envAllowedHosts = (process.env.ALLOWED_REDIRECT_HOSTS || "")
+        .split(",")
+        .map(s => s.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "").toLowerCase())
+        .filter(Boolean);
+
+      const allAllowedHosts = [...defaultTrustedDomains, ...envAllowedHosts];
+
+      const targetHost = redirectUrl.hostname.toLowerCase();
+      const isAllowedHost = allAllowedHosts.some(allowed => 
+        targetHost === allowed || targetHost.endsWith("." + allowed)
+      );
+
+      if (!isAllowedHost) {
         console.warn(`[Affiliate] Zabronione przekierowanie do hosta: ${redirectUrl.hostname}`);
         res.status(403).json({ error: "Docelowy host przekierowania nie jest dozwolony" });
         return;
@@ -122,7 +257,19 @@ async function startServer() {
       redirectUrl.searchParams.set("clickid", clickid);
 
       console.log(`[Affiliate] Przekierowanie: offerId=${offer.id}, clickid/epi=${clickid}, source=${rawSource}`);
-      res.redirect(redirectUrl.toString());
+
+      if (req.query.format === "json" || req.headers.accept?.includes("application/json")) {
+        res.json({
+          success: true,
+          offerId: offer.id,
+          offerName: offer.name,
+          redirectUrl: redirectUrl.toString()
+        });
+        return;
+      }
+
+      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+      res.redirect(302, redirectUrl.toString());
     } catch (error) {
       console.error("[API /api/go] Błąd przekierowania:", error);
       res.status(500).json({ error: "Błąd serwera podczas przekierowania do oferty" });
@@ -671,11 +818,11 @@ KRYTYCZNE ZASADY DANYCH FINANSOWYCH:
         const isAccount = offerLower.includes('konto');
         const isDeposit = offerLower.includes('lokat') || offerLower.includes('oszczędn');
 
-        let smartReasoning = "Wyselekcjonowana oferta #1: najwyższa przyznawalność wniosków (96%), brak ukrytych prowizji i natychmiastowa realizacja online.";
+        let smartReasoning = "Oferta wyselekcjonowana z aktualnego katalogu na podstawie niskiego RRSO, przejrzystych kosztów i procesu online.";
         if (isAccount) {
-          smartReasoning = "Gwarancja 0 zł za prowadzenie, wysoki bonus powitalny i natychmiastowa aktywacja konta w 100% przez internet.";
+          smartReasoning = "Konto wybrane z aktualnego katalogu pod kątem niskich opłat za prowadzenie i dostępności wniosku online.";
         } else if (isDeposit) {
-          smartReasoning = "Maksymalny zysk z kapitału, pełne bezpieczeństwo środków (BFG) i elastyczne warunki zysku.";
+          smartReasoning = "Produkt oszczędnościowy wybrany z aktualnego katalogu na podstawie stawki oprocentowania i ochrony BFG.";
         }
 
         res.json({

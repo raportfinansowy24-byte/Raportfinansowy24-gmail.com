@@ -1,0 +1,37 @@
+name: Multi-AI Sync Bridge
+
+on:
+  pull_request:
+    types: [opened, synchronize, closed, reopened]
+  push:
+    branches:
+      - main
+      - master
+
+jobs:
+  notify-ai-studio:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send Webhook to AI Studio Applet
+        env:
+          APP_WEBHOOK_URL: ${{ secrets.AI_STUDIO_SYNC_URL || 'https://ais-dev-wcica52vlfxdydssgpt4n7-970396927092.europe-west2.run.app/api/sync/github-webhook' }}
+        run: |
+          echo "Powiadamianie bramki AI Studio o zdarzeniu z GitHuba..."
+          curl -s -X POST "$APP_WEBHOOK_URL" \
+            -H "Content-Type: application/json" \
+            -H "X-GitHub-Event: ${{ github.event_name }}" \
+            -d '{
+              "action": "${{ github.event.action }}",
+              "pull_request": {
+                "number": ${{ github.event.pull_request.number || 0 }},
+                "title": "${{ github.event.pull_request.title || github.event.head_commit.message || 'Push update' }}",
+                "html_url": "${{ github.event.pull_request.html_url || github.event.repository.html_url }}",
+                "user": {
+                  "login": "${{ github.actor }}"
+                },
+                "head": {
+                  "ref": "${{ github.head_ref || github.ref_name }}"
+                },
+                "body": "${{ github.event.pull_request.body || '' }}"
+              }
+            }' || echo "Ostrzeżenie: Webhook nie mógł zostać dostarczony (serwer w trybie uśpienia lub brak sekretu)."

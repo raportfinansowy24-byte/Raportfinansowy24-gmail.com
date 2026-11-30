@@ -1,6 +1,6 @@
 import * as cheerio from "cheerio";
 
-const categories = [
+export const OFFER_CATEGORIES = [
   "kredyty-gotowkowe",
   "kredyty-konsolidacyjne",
   "kredyty-hipoteczne",
@@ -16,7 +16,9 @@ const categories = [
   "pozostale-ubezpieczenia",
   "konta-dla-firm",
   "kredyty-dla-firm"
-];
+] as const;
+
+const categories = OFFER_CATEGORIES;
 
 export interface ScrapedOffer {
   id: string;

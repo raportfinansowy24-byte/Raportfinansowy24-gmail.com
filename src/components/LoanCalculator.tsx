@@ -913,6 +913,43 @@ export function LoanCalculator() {
     }
   }, [step, shouldFetchOffers, quizData]);
 
+  const handleOpenOffer = (
+    e?: React.MouseEvent,
+    offerId?: string,
+    directUrl?: string
+  ) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+
+    const cleanId = offerId?.trim();
+    const targetUrl = cleanId
+      ? `/api/go?offerId=${encodeURIComponent(cleanId)}&source=loan`
+      : (directUrl || '/api/go?offerId=revolut-standard&source=loan');
+
+    try {
+      const newTab = window.open(targetUrl, '_blank', 'noopener,noreferrer');
+      if (!newTab || newTab.closed || typeof newTab.closed === 'undefined') {
+        const tempAnchor = document.createElement('a');
+        tempAnchor.href = targetUrl;
+        tempAnchor.target = '_blank';
+        tempAnchor.rel = 'noopener noreferrer';
+        tempAnchor.style.display = 'none';
+        document.body.appendChild(tempAnchor);
+        tempAnchor.click();
+        setTimeout(() => {
+          if (document.body.contains(tempAnchor)) {
+            document.body.removeChild(tempAnchor);
+          }
+        }, 100);
+      }
+    } catch (err) {
+      console.error('Błąd otwierania oferty w nowej karcie:', err);
+      window.open(targetUrl, '_blank');
+    }
+  };
+
   const submitQuiz = async (finalData: Record<string, any>) => {
     setIsCalculating(true);
     setIsAiLoading(true);
@@ -1930,7 +1967,8 @@ export function LoanCalculator() {
                       href={`/api/go?offerId=${encodeURIComponent(offer.id)}&source=loan`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="w-full py-3 bg-[#DC143C] hover:bg-[#b01030] text-white text-xs font-black uppercase tracking-wider rounded-xl flex items-center justify-center gap-2 transition-all min-h-[44px] shadow-md shadow-[#DC143C]/20 active:scale-95"
+                      onClick={(e) => handleOpenOffer(e, offer.id, offer.url)}
+                      className="w-full py-3 bg-[#DC143C] hover:bg-[#b01030] text-white text-xs font-black uppercase tracking-wider rounded-xl flex items-center justify-center gap-2 transition-all min-h-[44px] shadow-md shadow-[#DC143C]/20 active:scale-95 cursor-pointer"
                     >
                       <span>Złóż wniosek</span>
                       <ArrowRight className="w-4 h-4" />

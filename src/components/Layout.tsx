@@ -2,11 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { 
   Calculator, Home, PiggyBank, ShieldAlert, Building2, CreditCard, 
-  ArrowRight, Mail, Phone, Gift, Crown, Sparkles, Activity 
+  ArrowRight, Mail, Phone, Gift, Crown, Sparkles, Activity, GitPullRequest 
 } from 'lucide-react';
 import { referralService, ReferralState } from '../services/referral.service';
 import { NotificationSystem } from './NotificationSystem';
 import { SystemHealthCheck } from './SystemHealthCheck';
+import { AiSyncHubModal } from './AiSyncHubModal';
 
 export const Header = ({ onOpenReferral }: { onOpenReferral?: () => void }) => {
   const location = useLocation();
@@ -128,6 +129,7 @@ export const Footer = ({
 }) => {
   const navigate = useNavigate();
   const [showHealthCheck, setShowHealthCheck] = useState(false);
+  const [showSyncModal, setShowSyncModal] = useState(false);
   const [versionClicks, setVersionClicks] = useState(0);
 
   useEffect(() => {
@@ -138,6 +140,9 @@ export const Footer = ({
         localStorage.setItem('sys_health_admin', 'true');
       } else if (localStorage.getItem('sys_health_admin') === 'true') {
         setShowHealthCheck(true);
+      }
+      if (params.get('mcp') === '1' || params.get('sync') === '1') {
+        setShowSyncModal(true);
       }
     }
   }, []);
@@ -167,6 +172,14 @@ export const Footer = ({
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
               <span className="text-zinc-300 font-semibold text-[11px]">System online</span>
             </div>
+            <button
+              onClick={() => setShowSyncModal(true)}
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-white/5 hover:bg-white/10 text-zinc-300 hover:text-white border border-white/10 font-mono text-[10px] cursor-pointer transition-colors"
+              title="Konektor MCP i synchronizacja z Claude / Manus / GitHub"
+            >
+              <GitPullRequest size={10} className="text-[#DC143C]" />
+              <span>Multi-AI Bridge</span>
+            </button>
             <span className="hidden sm:inline text-white/20">•</span>
             <p className="text-[11px] text-zinc-400">
               © {new Date().getFullYear()} RaportFinansowy24.pl – Niezależna analityka finansowa i algorytmy AI.{' '}
@@ -261,6 +274,11 @@ export const Footer = ({
           setShowHealthCheck(false);
           localStorage.removeItem('sys_health_admin');
         }} 
+      />
+
+      <AiSyncHubModal
+        isOpen={showSyncModal}
+        onClose={() => setShowSyncModal(false)}
       />
     </footer>
   );
