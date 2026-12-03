@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import rateLimit from "express-rate-limit";
 import path from "path";
+import fs from "node:fs/promises";
 import { getLiveOffers, getOffersForProfile, OFFER_CATEGORIES, routeOffer } from "./src/server/router.js";
 import { trackClick, trackConversion } from "./src/server/tracker.js";
 import { searchAndFetchCompany, runGeminiCompanyDiagnostic, CURATED_COMPANIES } from "./src/server/companyService.js";
@@ -11,6 +12,7 @@ import { handleMcpJsonRpc } from "./src/server/mcpServer.js";
 import { handleGitHubWebhook, handleGetSyncStatus, handleManualPrRegistration } from "./src/server/githubSync.js";
 import { createWarehouseZipBuffer } from "./src/server/warehouseExport.js";
 import { getDailyOfferStatus } from "./src/server/dailyVerification.js";
+import { getSeoRoute, renderSeoDocument, sendRobots, sendSitemap } from "./src/server/seoDocument.js";
 
 async function startServer() {
   const app = express();
@@ -838,27 +840,57 @@ KRYTYCZNE ZASADY DANYCH FINANSOWYCH:
     }
   });
 
-  // Serve frontend: Vite middleware in development, pre-built static bundle in production
+  // Serve frontend: route-aware SEO HTML first, then the interactive React application.
   const isProd = process.env.NODE_ENV === "production" || import.meta.url.includes("dist-server");
+  app.get("/robots.txt", (_req, res) => sendRobots(res));
+  app.get("/sitemap.xml", (_req, res) => sendSitemap(res));
+
   if (!isProd) {
     try {
       const { createServer: createViteServer } = await import("vite");
       const vite = await createViteServer({ server: { middlewareMode: true }, appType: "spa" });
+      const template = await fs.readFile(path.join(process.cwd(), "index.html"), "utf8");
+      app.use(async (req, res, next) => {
+        if (req.path.includes(".") || req.path.startsWith("/api/")) return next();
+        const route = getSeoRoute(req.path);
+        if (!route) {
+          res.status(404).send(renderSeoDocument(template, null, 404));
+          return;
+        }
+        try {
+          const transformed = await vite.transformIndexHtml(req.originalUrl, template);
+          res.send(renderSeoDocument(transformed, route));
+        } catch (error) {
+          vite.ssrFixStacktrace(error as Error);
+          next(error);
+        }
+      });
       app.use(vite.middlewares);
     } catch (e) {
       console.warn("[Server] Vite middleware initialization skipped/failed, serving static files:", e);
       const distPath = path.join(process.cwd(), "dist");
-      app.use(express.static(distPath));
+      app.use(express.static(distPath, { index: false }));
       app.use((req, res) => {
-        res.sendFile(path.join(distPath, "index.html"));
+        if (req.path.includes(".") || req.path.startsWith("/api/")) {
+          res.status(404).send("Not found");
+          return;
+        }
+        const route = getSeoRoute(req.path);
+        res.status(route ? 200 : 404).sendFile(path.join(distPath, "index.html"), route ? undefined : undefined);
       });
     }
   } else {
     const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath));
-    // In Express 5, catch-all fallback uses app.use middleware to avoid pathToRegexpError
+    app.use(express.static(distPath, { index: false }));
+    const template = await fs.readFile(path.join(distPath, "index.html"), "utf8");
+    // In Express 5, catch-all fallback uses app.use middleware to avoid pathToRegexpError.
     app.use((req, res) => {
-      res.sendFile(path.join(distPath, "index.html"));
+      if (req.path.includes(".") || req.path.startsWith("/api/")) {
+        res.status(404).send("Not found");
+        return;
+      }
+      const route = getSeoRoute(req.path);
+      res.status(route ? 200 : 404).send(renderSeoDocument(template, route, route ? 200 : 404));
     });
   }
 
