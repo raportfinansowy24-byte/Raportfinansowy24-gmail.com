@@ -7,9 +7,11 @@ import { Chatbot } from './components/Chatbot';
 import { ReferralModal } from './components/ReferralModal';
 import { ReferralBanner } from './components/ReferralBanner';
 import { LiveMarketTicker } from './components/LiveMarketTicker';
+import { OfferToastContainer } from './components/OfferToastContainer';
 import { Calculator, Home as HomeIcon, PiggyBank, ShieldAlert, Building2, CreditCard } from 'lucide-react';
 import { ThemeProvider } from './context/ThemeContext';
 import { ViewModeProvider } from './context/ViewModeContext';
+import { LanguageProvider, useLanguage } from './context/LanguageContext';
 import { motion, AnimatePresence } from 'motion/react';
 
 const Home = lazy(() => import('./components/Home').then(m => ({ default: m.Home })));
@@ -22,12 +24,19 @@ const BankAccountsHub = lazy(() => import('./components/BankAccountsHub').then(m
 const AboutUs = lazy(() => import('./components/AboutUs').then(m => ({ default: m.AboutUs })));
 
 import { getLastCalculationMeta, hasSessionBeenRedirected, markSessionRedirected, CalculationSessionMeta } from './lib/userSessionState';
+import { syncClientSeoHead } from './seo/routeMeta';
 import { RotateCcw, Sparkles } from 'lucide-react';
 
 function AppContent() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { language, tr } = useLanguage();
   const [restoredBanner, setRestoredBanner] = useState<CalculationSessionMeta | null>(null);
+
+  // Synchronizacja metadanych SEO (<title>, meta description, canonical, og:*) podczas nawigacji SPA
+  useEffect(() => {
+    syncClientSeoHead(location.pathname, language);
+  }, [location.pathname, language]);
 
   // Automatyczne przywracanie ostatniego okna i kalkulacji dla powracającego klienta
   useEffect(() => {
@@ -58,11 +67,11 @@ function AppContent() {
   const isAboutActive = location.pathname === '/o-nas' || location.pathname === '/about' || location.pathname === '/about-us';
 
   const mobileNavItems = [
-    { label: 'Kredyty', path: '/loan', active: isLoanActive, icon: Calculator },
-    { label: 'Konta', path: '/konta', active: isKontaActive, icon: CreditCard },
-    { label: 'Hipoteka', path: '/mortgage', active: isMortgageActive, icon: HomeIcon },
-    { label: 'Oszczędź', path: '/savings', active: isSavingsActive, icon: PiggyBank },
-    { label: 'Doradca AI', path: '/protokol', active: isProtocolActive, icon: ShieldAlert },
+    { label: tr('Kredyty', 'Kredite'), path: '/loan', active: isLoanActive, icon: Calculator },
+    { label: tr('Konta', 'Konten'), path: '/konta', active: isKontaActive, icon: CreditCard },
+    { label: tr('Hipoteka', 'Hypothek'), path: '/mortgage', active: isMortgageActive, icon: HomeIcon },
+    { label: tr('Oszczędź', 'Sparen'), path: '/savings', active: isSavingsActive, icon: PiggyBank },
+    { label: tr('Doradca AI', 'KI-Berater'), path: '/protokol', active: isProtocolActive, icon: ShieldAlert },
   ];
 
   return (
@@ -83,13 +92,14 @@ function AppContent() {
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="font-bold text-white text-sm">Witaj z powrotem!</span>
+                  <span className="font-bold text-white text-sm">{tr('Witaj z powrotem!', 'Willkommen zurück!')}</span>
                   <span className="px-2 py-0.5 rounded-full bg-[#DC143C]/20 text-[#DC143C] text-[10px] font-bold uppercase tracking-wider">
                     {restoredBanner.badge}
                   </span>
                 </div>
                 <p className="text-zinc-300 text-[11px] sm:text-xs mt-0.5">
-                  Przywrócono Twoje ostatnie okno: <span className="text-white font-medium">{restoredBanner.title}</span> ({restoredBanner.summary})
+                  {tr('Przywrócono Twoje ostatnie okno:', 'Ihr letztes Fenster wurde wiederhergestellt:')}{' '}
+                  <span className="text-white font-medium">{restoredBanner.title}</span> ({restoredBanner.summary})
                 </p>
               </div>
             </div>
@@ -98,19 +108,19 @@ function AppContent() {
                 onClick={() => navigate('/')}
                 className="px-3 py-1.5 rounded-xl text-zinc-400 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] transition-colors cursor-pointer text-[11px] font-medium"
               >
-                Strona główna
+                {tr('Strona główna', 'Startseite')}
               </button>
               <button
                 onClick={() => setRestoredBanner(null)}
                 className="px-3 py-1.5 rounded-xl bg-[#DC143C] text-white hover:bg-[#b01030] transition-colors cursor-pointer font-bold text-[11px] shadow-sm shadow-[#DC143C]/30"
               >
-                Rozumiem
+                {tr('Rozumiem', 'Verstanden')}
               </button>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
-      <Suspense fallback={<div className="flex items-center justify-center h-64 text-zinc-400 text-sm">Ładowanie modułu finansowego...</div>}>
+      <Suspense fallback={<div className="flex items-center justify-center h-64 text-zinc-400 text-sm">{tr('Ładowanie modułu finansowego...', 'Finanzmodul wird geladen...')}</div>}>
         {/* Mobile Navigation Bar (visible on small screens < md) */}
         <div className="md:hidden grid grid-cols-5 gap-1 p-1 mb-3.5 rounded-2xl bg-[#121216]/95 backdrop-blur-md border border-white/[0.08] shadow-lg">
           {mobileNavItems.map((item) => {
@@ -268,6 +278,7 @@ function AppLayout() {
       {showPrivacy && <PrivacyPolicy onClose={() => setShowPrivacy(false)} />}
       {showTerms && <Terms onClose={() => setShowTerms(false)} />}
       <ReferralModal isOpen={showReferral} onClose={() => setShowReferral(false)} />
+      <OfferToastContainer />
       <Chatbot />
     </main>
   );
@@ -275,13 +286,15 @@ function AppLayout() {
 
 export default function App() {
   return (
-    <ThemeProvider>
-      <ViewModeProvider>
-        <BrowserRouter>
-          <AppLayout />
-        </BrowserRouter>
-      </ViewModeProvider>
-    </ThemeProvider>
+    <LanguageProvider>
+      <ThemeProvider>
+        <ViewModeProvider>
+          <BrowserRouter>
+            <AppLayout />
+          </BrowserRouter>
+        </ViewModeProvider>
+      </ThemeProvider>
+    </LanguageProvider>
   );
 }
 

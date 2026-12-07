@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { AlertCircle, Loader2 } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 
 interface NewsArticle {
   title: string;
@@ -18,6 +19,7 @@ interface FinancialNewsProps {
 }
 
 export function FinancialNews({ onNavigateToLoan, compact = false }: FinancialNewsProps) {
+  const { tr } = useLanguage();
   const [articles, setArticles] = useState<NewsArticle[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +32,7 @@ export function FinancialNews({ onNavigateToLoan, compact = false }: FinancialNe
         const data = await response.json();
 
         if (!response.ok) {
-          throw new Error(data.error || 'Wystąpił błąd podczas pobierania wiadomości.');
+          throw new Error(data.error || tr('Wystąpił błąd podczas pobierania wiadomości.', 'Fehler beim Laden der Nachrichten.'));
         }
 
         // Pobieramy tylko 3 najmocniejsze nagłówki
@@ -43,7 +45,7 @@ export function FinancialNews({ onNavigateToLoan, compact = false }: FinancialNe
     };
 
     fetchNews();
-  }, []);
+  }, [tr]);
 
   useEffect(() => {
     if (compact && articles.length > 0) {
@@ -57,13 +59,22 @@ export function FinancialNews({ onNavigateToLoan, compact = false }: FinancialNe
   // Agresywny mechanizm wstrzykiwania afiliacji (Wabik mBank)
   const injectM2MContext = (title: string) => {
     const lowerTitle = title.toLowerCase();
-    if (lowerTitle.includes('inflacj') || lowerTitle.includes('stóp')) {
-      return "Zabezpiecz kapitał przed spadkiem. Odbierz 300 PLN premii z mBankiem. Generuj raport.";
+    if (lowerTitle.includes('inflacj') || lowerTitle.includes('stóp') || lowerTitle.includes('inflat') || lowerTitle.includes('zins')) {
+      return tr(
+        "Zabezpiecz kapitał przed spadkiem. Odbierz 300 PLN premii z mBankiem. Generuj raport.",
+        "Schützen Sie Ihr Kapital vor Kaufkraftverlust. Sichern Sie sich 300 PLN Prämie mit mBank."
+      );
     }
-    if (lowerTitle.includes('podat') || lowerTitle.includes('zus')) {
-      return "Koszty rosną, zniweluj je darmową gotówką. 300 PLN za konto w mBanku czeka na odbiór.";
+    if (lowerTitle.includes('podat') || lowerTitle.includes('zus') || lowerTitle.includes('steuer')) {
+      return tr(
+        "Koszty rosną, zniweluj je darmową gotówką. 300 PLN za konto w mBanku czeka na odbiór.",
+        "Kosten steigen – gleichen Sie diese mit 300 PLN Startprämie beim mBank-Konto aus."
+      );
     }
-    return "Wykorzystaj rynkowe zawirowania na swoją korzyść. Sprawdź ofertę mBanku i zyskaj 300 PLN. Przejdź do kalkulatora.";
+    return tr(
+      "Wykorzystaj rynkowe zawirowania na swoją korzyść. Sprawdź ofertę mBanku i zyskaj 300 PLN. Przejdź do kalkulatora.",
+      "Nutzen Sie Marktschwankungen zu Ihrem Vorteil. Prüfen Sie das mBank-Angebot und sichern Sie sich 300 PLN."
+    );
   };
 
   const handleArticleClick = () => {
@@ -78,7 +89,7 @@ export function FinancialNews({ onNavigateToLoan, compact = false }: FinancialNe
     return (
       <div className="w-full h-full flex flex-col items-center justify-center font-sans">
         <Loader2 className={`text-[#DC143C] animate-spin ${compact ? 'w-4 h-4 mb-1' : 'w-8 h-8 mb-4'}`} />
-        <p className={`text-white/50 uppercase tracking-widest ${compact ? 'text-[8px]' : 'text-sm'}`}>Pobieranie alertów...</p>
+        <p className={`text-white/50 uppercase tracking-widest ${compact ? 'text-[8px]' : 'text-sm'}`}>{tr('Pobieranie alertów...', 'Lade Marktalarme...')}</p>
       </div>
     );
   }
@@ -92,15 +103,15 @@ export function FinancialNews({ onNavigateToLoan, compact = false }: FinancialNe
     ) : (
       <div className="w-full h-full flex flex-col items-center justify-center font-sans px-4 text-center">
         <AlertCircle className="w-12 h-12 text-[#DC143C] mb-4" />
-        <h2 className="text-xl font-bold text-white mb-2">Błąd pobierania</h2>
+        <h2 className="text-xl font-bold text-white mb-2">{tr('Błąd pobierania', 'Ladefehler')}</h2>
         <p className="text-white/60 text-sm mb-6">{error}</p>
         {error.includes('NEWS_API_KEY') && (
           <div className="bg-white/5 border border-white/10 p-4 rounded-xl text-left">
-            <p className="text-xs text-white/80 mb-2">Aby wiadomości działały, musisz dodać klucz API:</p>
+            <p className="text-xs text-white/80 mb-2">{tr('Aby wiadomości działały, musisz dodać klucz API:', 'Für Nachrichten ist ein API-Schlüssel erforderlich:')}</p>
             <ol className="text-[10px] text-white/50 list-decimal pl-4 space-y-1">
-              <li>Zarejestruj się na <a href="https://newsapi.org" target="_blank" rel="noreferrer" className="text-[#DC143C] hover:underline">newsapi.org</a></li>
-              <li>Pobierz darmowy klucz API</li>
-              <li>Dodaj go w ustawieniach aplikacji jako <code className="bg-black/50 px-1 py-0.5 rounded text-[#DC143C]">NEWS_API_KEY</code></li>
+              <li>{tr('Zarejestruj się na', 'Registrieren Sie sich auf')} <a href="https://newsapi.org" target="_blank" rel="noreferrer" className="text-[#DC143C] hover:underline">newsapi.org</a></li>
+              <li>{tr('Pobierz darmowy klucz API', 'Holen Sie sich einen kostenlosen API-Key')}</li>
+              <li>{tr('Dodaj go w ustawieniach aplikacji jako', 'Hinterlegen Sie ihn als')} <code className="bg-black/50 px-1 py-0.5 rounded text-[#DC143C]">NEWS_API_KEY</code></li>
             </ol>
           </div>
         )}
@@ -124,7 +135,7 @@ export function FinancialNews({ onNavigateToLoan, compact = false }: FinancialNe
           {article.title}
         </div>
         <div className="text-[8px] text-[#DC143C] uppercase tracking-widest font-semibold leading-none drop-shadow-md">
-          Czytaj więcej →
+          {tr('Czytaj więcej →', 'Mehr lesen →')}
         </div>
       </div>
     );
@@ -144,7 +155,7 @@ export function FinancialNews({ onNavigateToLoan, compact = false }: FinancialNe
           
           <div className="text-red-500 text-xs font-black mb-3 uppercase tracking-[0.2em] flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse"></span>
-            Pilny Alert Rynkowy
+            {tr('Pilny Alert Rynkowy', 'Dringender Marktalarm')}
           </div>
           
           <h3 className="text-white text-lg font-bold mb-4 leading-snug">
@@ -153,7 +164,7 @@ export function FinancialNews({ onNavigateToLoan, compact = false }: FinancialNe
           
           <div className="bg-red-950/30 p-4 rounded-xl border-l-2 border-red-500 relative z-10 backdrop-blur-sm">
             <p className="text-gray-400 text-[10px] uppercase tracking-wider mb-1 font-semibold">
-              Rekomendacja CashMaker:
+              {tr('Rekomendacja CashMaker:', 'Finanz-Empfehlung:')}
             </p>
             <p className="text-gray-100 font-medium text-xs leading-relaxed">
               {injectM2MContext(article.title)}
@@ -162,7 +173,7 @@ export function FinancialNews({ onNavigateToLoan, compact = false }: FinancialNe
           
           <div className="mt-5 flex justify-center relative z-10">
             <button className="bg-transparent border border-red-500 text-red-500 px-6 py-3 rounded-xl font-bold uppercase text-xs tracking-widest w-full group-hover:bg-red-600 group-hover:text-white transition-colors duration-300">
-              Odbierz Zysk Natychmiast
+              {tr('Odbierz Zysk Natychmiast', 'Vorteil sofort sichern')}
             </button>
           </div>
         </div>

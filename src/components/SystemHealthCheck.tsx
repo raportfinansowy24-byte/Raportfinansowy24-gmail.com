@@ -3,6 +3,7 @@ import {
   Activity, Database, Sparkles, CheckCircle2, AlertTriangle, 
   XCircle, RefreshCw, X, Shield, Server, Clock 
 } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 
 interface HealthData {
   status: string;
@@ -32,6 +33,7 @@ interface SystemHealthCheckProps {
 }
 
 export const SystemHealthCheck: React.FC<SystemHealthCheckProps> = ({ isOpen, onClose }) => {
+  const { tr, locale } = useLanguage();
   const [data, setData] = useState<HealthData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,13 +49,13 @@ export const SystemHealthCheck: React.FC<SystemHealthCheckProps> = ({ isOpen, on
       }
       const json: HealthData = await res.json();
       setData(json);
-      setLastCheckTime(new Date().toLocaleTimeString('pl-PL'));
+      setLastCheckTime(new Date().toLocaleTimeString(locale));
     } catch (err: any) {
-      setError(err?.message || 'Nie udało się połączyć z endpointem /api/health');
+      setError(err?.message || tr('Nie udało się połączyć z endpointem /api/health', 'Verbindung zum Endpunkt /api/health fehlgeschlagen'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [locale, tr]);
 
   useEffect(() => {
     if (isOpen) {
@@ -86,11 +88,11 @@ export const SystemHealthCheck: React.FC<SystemHealthCheckProps> = ({ isOpen, on
               <h4 className="text-xs font-black text-white uppercase tracking-wider flex items-center gap-1.5">
                 <span>System Health Check</span>
                 <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 font-mono font-normal">
-                  Prywatny Admin
+                  {tr('Prywatny Admin', 'Privater Admin')}
                 </span>
               </h4>
               <p className="text-[10px] text-zinc-500 font-mono">
-                {lastCheckTime ? `Ostatni test: ${lastCheckTime}` : 'Testowanie połączeń...'}
+                {lastCheckTime ? `${tr('Ostatni test:', 'Letzter Test:')} ${lastCheckTime}` : tr('Testowanie połączeń...', 'Verbindungen werden getestet...')}
               </p>
             </div>
           </div>
@@ -100,14 +102,14 @@ export const SystemHealthCheck: React.FC<SystemHealthCheckProps> = ({ isOpen, on
               onClick={runHealthCheck}
               disabled={loading}
               className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
-              title="Uruchom test ponownie"
+              title={tr('Uruchom test ponownie', 'Test erneut starten')}
             >
               <RefreshCw size={14} className={loading ? 'animate-spin text-[#DC143C]' : ''} />
             </button>
             <button
               onClick={onClose}
               className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white transition-colors cursor-pointer"
-              title="Ukryj panel diagnostyczny"
+              title={tr('Ukryj panel diagnostyczny', 'Diagnosepanel ausblenden')}
             >
               <X size={14} />
             </button>
@@ -133,33 +135,33 @@ export const SystemHealthCheck: React.FC<SystemHealthCheckProps> = ({ isOpen, on
                 data.supabase.reachable ? (
                   <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-semibold">
                     <CheckCircle2 size={11} />
-                    <span>Połączono ({data.supabase.latencyMs} ms)</span>
+                    <span>{tr('Połączono', 'Verbunden')} ({data.supabase.latencyMs} ms)</span>
                   </span>
                 ) : data.supabase.configured ? (
                   <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 font-semibold">
                     <AlertTriangle size={11} />
-                    <span>Niedostępny</span>
+                    <span>{tr('Niedostępny', 'Nicht erreichbar')}</span>
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-zinc-700/50 text-zinc-400 font-semibold">
                     <XCircle size={11} />
-                    <span>Brak klucza</span>
+                    <span>{tr('Brak klucza', 'Kein Schlüssel')}</span>
                   </span>
                 )
               ) : (
-                <span className="text-[10px] text-zinc-500 animate-pulse">Sprawdzanie...</span>
+                <span className="text-[10px] text-zinc-500 animate-pulse">{tr('Sprawdzanie...', 'Prüfung...')}</span>
               )}
             </div>
 
             <div className="text-[11px] text-zinc-400 space-y-1">
               <div className="flex justify-between">
-                <span className="text-zinc-500">Adres URL:</span>
+                <span className="text-zinc-500">{tr('Adres URL:', 'URL-Adresse:')}</span>
                 <span className="font-mono text-zinc-300 text-[10px] truncate max-w-[200px]">
                   {data?.supabase.urlPreview || '—'}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-zinc-500">Komunikat:</span>
+                <span className="text-zinc-500">{tr('Komunikat:', 'Meldung:')}</span>
                 <span className="text-zinc-300 text-[10px] text-right">
                   {data?.supabase.message || '—'}
                 </span>
@@ -178,33 +180,33 @@ export const SystemHealthCheck: React.FC<SystemHealthCheckProps> = ({ isOpen, on
                 data.gemini.reachable ? (
                   <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-semibold">
                     <CheckCircle2 size={11} />
-                    <span>Aktywne ({data.gemini.latencyMs} ms)</span>
+                    <span>{tr('Aktywne', 'Aktiv')} ({data.gemini.latencyMs} ms)</span>
                   </span>
                 ) : data.gemini.configured ? (
                   <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-400 font-semibold">
                     <XCircle size={11} />
-                    <span>Błąd wywołania</span>
+                    <span>{tr('Błąd wywołania', 'Aufruffehler')}</span>
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-zinc-700/50 text-zinc-400 font-semibold">
                     <XCircle size={11} />
-                    <span>Brak GEMINI_API_KEY</span>
+                    <span>{tr('Brak GEMINI_API_KEY', 'GEMINI_API_KEY fehlt')}</span>
                   </span>
                 )
               ) : (
-                <span className="text-[10px] text-zinc-500 animate-pulse">Sprawdzanie...</span>
+                <span className="text-[10px] text-zinc-500 animate-pulse">{tr('Sprawdzanie...', 'Prüfung...')}</span>
               )}
             </div>
 
             <div className="text-[11px] text-zinc-400 space-y-1">
               <div className="flex justify-between">
-                <span className="text-zinc-500">Testowany model:</span>
+                <span className="text-zinc-500">{tr('Testowany model:', 'Getestetes Modell:')}</span>
                 <span className="font-mono text-zinc-300 text-[10px]">
                   {data?.gemini.model || 'gemini-2.5-flash'}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-zinc-500">Status modułu:</span>
+                <span className="text-zinc-500">{tr('Status modułu:', 'Modulstatus:')}</span>
                 <span className="text-zinc-300 text-[10px] text-right truncate max-w-[200px]">
                   {data?.gemini.message || '—'}
                 </span>
@@ -229,12 +231,12 @@ export const SystemHealthCheck: React.FC<SystemHealthCheckProps> = ({ isOpen, on
 
         {/* Footer info */}
         <div className="mt-4 pt-3 border-t border-white/[0.06] flex items-center justify-between text-[10px] text-zinc-500">
-          <span>Widok diagnostyczny (niewidoczny dla gości)</span>
+          <span>{tr('Widok diagnostyczny (niewidoczny dla gości)', 'Diagnoseansicht (für Gäste unsichtbar)')}</span>
           <button
             onClick={onClose}
             className="text-zinc-400 hover:text-white underline cursor-pointer"
           >
-            Zamknij
+            {tr('Zamknij', 'Schließen')}
           </button>
         </div>
       </div>

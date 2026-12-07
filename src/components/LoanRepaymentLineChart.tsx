@@ -10,7 +10,8 @@ import {
   Legend,
   ReferenceLine 
 } from 'recharts';
-import { TrendingDown, TrendingUp, Calendar, Coins, Percent, Layers } from 'lucide-react';
+import { TrendingDown, Coins, Layers } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 
 export interface RepaymentPoint {
   month: number;
@@ -94,6 +95,7 @@ export const LoanRepaymentLineChart: React.FC<LoanRepaymentLineChartProps> = ({
   currencySymbol = 'zł',
   currencyRate = 1.0,
 }) => {
+  const { tr, locale } = useLanguage();
   const [chartMode, setChartMode] = useState<'balance' | 'installment'>('balance');
 
   const scheduleData = useMemo(() => {
@@ -116,17 +118,20 @@ export const LoanRepaymentLineChart: React.FC<LoanRepaymentLineChartProps> = ({
               <TrendingDown size={14} />
             </span>
             <span className="text-[10px] sm:text-[11px] font-bold text-[#DC143C] uppercase tracking-wider font-mono">
-              Recharts • Harmonogram Liniowy Live
+              {tr('Recharts • Harmonogram Liniowy Live', 'Recharts • Live-Tilgungsdiagramm')}
             </span>
           </div>
           <h3 className="text-base sm:text-lg font-black text-white tracking-tight flex items-center gap-2">
-            Dynamiczny wykres spłaty kredytu
+            {tr('Dynamiczny wykres spłaty kredytu', 'Dynamischer Kredittilgungs-Verlauf')}
             <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-              Czas rzeczywisty
+              {tr('Czas rzeczywisty', 'Echtzeit')}
             </span>
           </h3>
           <p className="text-xs text-zinc-400 mt-0.5">
-            Wykres aktualizuje się natychmiast przy zmianie suwaków kwoty, okresu oraz stopy RRSO.
+            {tr(
+              'Wykres aktualizuje się natychmiast przy zmianie suwaków kwoty, okresu oraz stopy RRSO.',
+              'Das Diagramm aktualisiert sich sofort beim Anpassen von Betrag, Laufzeit und Zinssatz.'
+            )}
           </p>
         </div>
 
@@ -141,7 +146,7 @@ export const LoanRepaymentLineChart: React.FC<LoanRepaymentLineChartProps> = ({
             }`}
           >
             <Coins size={13} />
-            <span>Spłata długu</span>
+            <span>{tr('Spłata długu', 'Schuldenabbau')}</span>
           </button>
           <button
             onClick={() => setChartMode('installment')}
@@ -152,7 +157,7 @@ export const LoanRepaymentLineChart: React.FC<LoanRepaymentLineChartProps> = ({
             }`}
           >
             <Layers size={13} />
-            <span>Struktura raty</span>
+            <span>{tr('Struktura raty', 'Ratenstruktur')}</span>
           </button>
         </div>
       </div>
@@ -160,27 +165,27 @@ export const LoanRepaymentLineChart: React.FC<LoanRepaymentLineChartProps> = ({
       {/* Szybkie wskaźniki podsumowania wykresu */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4 relative z-10 text-xs">
         <div className="p-2.5 rounded-xl bg-black/40 border border-white/[0.06]">
-          <span className="text-[10px] text-zinc-400 block uppercase font-medium">Kapitał startowy</span>
+          <span className="text-[10px] text-zinc-400 block uppercase font-medium">{tr('Kapitał startowy', 'Startkapital')}</span>
           <span className="font-bold font-mono text-white text-sm sm:text-base">
-            {Math.round(principal * currencyRate).toLocaleString('pl-PL')} {currencySymbol}
+            {Math.round(principal * currencyRate).toLocaleString(locale)} {currencySymbol}
           </span>
         </div>
         <div className="p-2.5 rounded-xl bg-black/40 border border-white/[0.06]">
-          <span className="text-[10px] text-zinc-400 block uppercase font-medium">Okres spłaty</span>
+          <span className="text-[10px] text-zinc-400 block uppercase font-medium">{tr('Okres spłaty', 'Laufzeit')}</span>
           <span className="font-bold font-mono text-white text-sm sm:text-base">
-            {months} mies. ({(months / 12).toFixed(1)} lat)
+            {months} {tr('mies.', 'Mon.')} ({(months / 12).toFixed(1)} {tr('lat', 'J.')})
           </span>
         </div>
         <div className="p-2.5 rounded-xl bg-black/40 border border-white/[0.06]">
-          <span className="text-[10px] text-[#DC143C] block uppercase font-medium">Oprocentowanie</span>
+          <span className="text-[10px] text-[#DC143C] block uppercase font-medium">{tr('Oprocentowanie', 'Zinssatz')}</span>
           <span className="font-bold font-mono text-white text-sm sm:text-base">
-            {(annualRate * 100).toFixed(1)}% RRSO
+            {(annualRate * 100).toFixed(1)}% {tr('RRSO', 'eff. Zins')}
           </span>
         </div>
         <div className="p-2.5 rounded-xl bg-black/40 border border-white/[0.06]">
-          <span className="text-[10px] text-emerald-400 block uppercase font-medium">Saldo końcowe</span>
+          <span className="text-[10px] text-emerald-400 block uppercase font-medium">{tr('Saldo końcowe', 'Endsaldo')}</span>
           <span className="font-bold font-mono text-emerald-400 text-sm sm:text-base">
-            0 {currencySymbol} (Spłacone)
+            0 {currencySymbol} ({tr('Spłacone', 'Getilgt')})
           </span>
         </div>
       </div>
@@ -198,7 +203,7 @@ export const LoanRepaymentLineChart: React.FC<LoanRepaymentLineChartProps> = ({
               stroke="#ffffff50" 
               fontSize={10} 
               tickLine={false}
-              tickFormatter={(m) => m === 0 ? '0' : m % 12 === 0 ? `${m/12}r` : `${m}m`}
+              tickFormatter={(m) => m === 0 ? '0' : m % 12 === 0 ? `${m/12}${tr('r', 'J')}` : `${m}m`}
             />
             <YAxis 
               stroke="#ffffff50" 
@@ -212,14 +217,14 @@ export const LoanRepaymentLineChart: React.FC<LoanRepaymentLineChartProps> = ({
               }}
             />
             <Tooltip
-              content={({ active, payload, label }) => {
+              content={({ active, payload }) => {
                 if (!active || !payload || !payload.length) return null;
                 const point = payload[0].payload as RepaymentPoint;
                 return (
                   <div className="bg-[#0e0e12] border border-white/15 p-3 rounded-xl shadow-2xl text-xs space-y-1.5 min-w-[210px]">
                     <div className="flex items-center justify-between border-b border-white/10 pb-1.5 font-bold text-white">
-                      <span>Miesiąc {point.month}</span>
-                      <span className="text-zinc-400 font-mono">({(point.month / 12).toFixed(1)} roku)</span>
+                      <span>{tr('Miesiąc', 'Monat')} {point.month}</span>
+                      <span className="text-zinc-400 font-mono">({(point.month / 12).toFixed(1)} {tr('roku', 'Jahr')})</span>
                     </div>
 
                     {chartMode === 'balance' ? (
@@ -227,30 +232,30 @@ export const LoanRepaymentLineChart: React.FC<LoanRepaymentLineChartProps> = ({
                         <div className="flex items-center justify-between text-zinc-300">
                           <span className="flex items-center gap-1.5 text-zinc-400">
                             <span className="w-2 h-2 rounded-full bg-[#DC143C]" />
-                            Pozostały dług:
+                            {tr('Pozostały dług:', 'Restschuld:')}
                           </span>
                           <strong className="text-white font-mono">
-                            {point.balance.toLocaleString('pl-PL')} {currencySymbol}
+                            {point.balance.toLocaleString(locale)} {currencySymbol}
                           </strong>
                         </div>
 
                         <div className="flex items-center justify-between text-zinc-300">
                           <span className="flex items-center gap-1.5 text-zinc-400">
                             <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                            Spłacony kapitał:
+                            {tr('Spłacony kapitał:', 'Getilgtes Kapital:')}
                           </span>
                           <strong className="text-emerald-400 font-mono">
-                            {point.paidPrincipal.toLocaleString('pl-PL')} {currencySymbol}
+                            {point.paidPrincipal.toLocaleString(locale)} {currencySymbol}
                           </strong>
                         </div>
 
                         <div className="flex items-center justify-between text-zinc-300">
                           <span className="flex items-center gap-1.5 text-zinc-400">
                             <span className="w-2 h-2 rounded-full bg-amber-400" />
-                            Zapłacone odsetki:
+                            {tr('Zapłacone odsetki:', 'Gezahlte Zinsen:')}
                           </span>
                           <strong className="text-amber-400 font-mono">
-                            {point.paidInterest.toLocaleString('pl-PL')} {currencySymbol}
+                            {point.paidInterest.toLocaleString(locale)} {currencySymbol}
                           </strong>
                         </div>
                       </>
@@ -259,30 +264,30 @@ export const LoanRepaymentLineChart: React.FC<LoanRepaymentLineChartProps> = ({
                         <div className="flex items-center justify-between text-zinc-300">
                           <span className="flex items-center gap-1.5 text-zinc-400">
                             <span className="w-2 h-2 rounded-full bg-white" />
-                            Rata miesięczna:
+                            {tr('Rata miesięczna:', 'Monatsrate:')}
                           </span>
                           <strong className="text-white font-mono">
-                            {point.installment.toLocaleString('pl-PL')} {currencySymbol}
+                            {point.installment.toLocaleString(locale)} {currencySymbol}
                           </strong>
                         </div>
 
                         <div className="flex items-center justify-between text-zinc-300">
                           <span className="flex items-center gap-1.5 text-zinc-400">
                             <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                            Część kapitałowa:
+                            {tr('Część kapitałowa:', 'Tilgungsanteil:')}
                           </span>
                           <strong className="text-emerald-400 font-mono">
-                            {point.principalPart.toLocaleString('pl-PL')} {currencySymbol}
+                            {point.principalPart.toLocaleString(locale)} {currencySymbol}
                           </strong>
                         </div>
 
                         <div className="flex items-center justify-between text-zinc-300">
                           <span className="flex items-center gap-1.5 text-zinc-400">
                             <span className="w-2 h-2 rounded-full bg-[#DC143C]" />
-                            Część odsetkowa:
+                            {tr('Część odsetkowa:', 'Zinsanteil:')}
                           </span>
                           <strong className="text-[#DC143C] font-mono">
-                            {point.interestPart.toLocaleString('pl-PL')} {currencySymbol}
+                            {point.interestPart.toLocaleString(locale)} {currencySymbol}
                           </strong>
                         </div>
                       </>
@@ -301,7 +306,7 @@ export const LoanRepaymentLineChart: React.FC<LoanRepaymentLineChartProps> = ({
                 <Line
                   type="monotone"
                   dataKey="balance"
-                  name="Pozostały kapitał do spłaty"
+                  name={tr('Pozostały kapitał do spłaty', 'Verbleibende Restschuld')}
                   stroke="#DC143C"
                   strokeWidth={3}
                   dot={false}
@@ -312,7 +317,7 @@ export const LoanRepaymentLineChart: React.FC<LoanRepaymentLineChartProps> = ({
                 <Line
                   type="monotone"
                   dataKey="paidPrincipal"
-                  name="Spłacony kapitał łącznie"
+                  name={tr('Spłacony kapitał łącznie', 'Getilgtes Kapital gesamt')}
                   stroke="#10b981"
                   strokeWidth={2}
                   dot={false}
@@ -323,7 +328,7 @@ export const LoanRepaymentLineChart: React.FC<LoanRepaymentLineChartProps> = ({
                 <Line
                   type="monotone"
                   dataKey="paidInterest"
-                  name="Suma odsetek"
+                  name={tr('Suma odsetek', 'Zinssumme')}
                   stroke="#f59e0b"
                   strokeWidth={2}
                   strokeDasharray="4 4"
@@ -338,7 +343,7 @@ export const LoanRepaymentLineChart: React.FC<LoanRepaymentLineChartProps> = ({
                 <Line
                   type="monotone"
                   dataKey="installment"
-                  name="Rata łączna"
+                  name={tr('Rata łączna', 'Gesamtrate')}
                   stroke="#ffffff"
                   strokeWidth={2.5}
                   dot={false}
@@ -349,7 +354,7 @@ export const LoanRepaymentLineChart: React.FC<LoanRepaymentLineChartProps> = ({
                 <Line
                   type="monotone"
                   dataKey="principalPart"
-                  name="Część kapitałowa"
+                  name={tr('Część kapitałowa', 'Tilgungsanteil')}
                   stroke="#10b981"
                   strokeWidth={2}
                   dot={false}
@@ -360,7 +365,7 @@ export const LoanRepaymentLineChart: React.FC<LoanRepaymentLineChartProps> = ({
                 <Line
                   type="monotone"
                   dataKey="interestPart"
-                  name="Część odsetkowa"
+                  name={tr('Część odsetkowa', 'Zinsanteil')}
                   stroke="#DC143C"
                   strokeWidth={2}
                   dot={false}
@@ -375,7 +380,7 @@ export const LoanRepaymentLineChart: React.FC<LoanRepaymentLineChartProps> = ({
               x={halfwayMonth} 
               stroke="#ffffff25" 
               strokeDasharray="3 3" 
-              label={{ value: '50% czasu', position: 'top', fill: '#ffffff50', fontSize: 9 }} 
+              label={{ value: tr('50% czasu', '50% Laufzeit'), position: 'top', fill: '#ffffff50', fontSize: 9 }} 
             />
           </LineChart>
         </ResponsiveContainer>
@@ -385,7 +390,7 @@ export const LoanRepaymentLineChart: React.FC<LoanRepaymentLineChartProps> = ({
       <div className="flex flex-col sm:flex-row items-center justify-between gap-2 pt-3 mt-2 border-t border-white/[0.06] text-[10px] text-zinc-400">
         <span className="flex items-center gap-1.5">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-          <span>Wykres wyliczany w czasie rzeczywistym z uwzględnieniem równych rat annuitetowych</span>
+          <span>{tr('Wykres wyliczany w czasie rzeczywistym z uwzględnieniem równych rat annuitetowych', 'Echtzeitberechnung auf Basis konstanter Annuitätenraten')}</span>
         </span>
         <span className="font-mono text-zinc-400">
           Recharts SVG Engine

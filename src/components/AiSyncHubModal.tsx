@@ -18,6 +18,7 @@ import {
   Layers,
   Sparkles
 } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 
 interface GitHubPrEvent {
   id: string;
@@ -53,6 +54,7 @@ interface AiSyncHubModalProps {
 }
 
 export const AiSyncHubModal: React.FC<AiSyncHubModalProps> = ({ isOpen, onClose }) => {
+  const { tr, locale } = useLanguage();
   const [activeTab, setActiveTab] = useState<'events' | 'mcp_setup' | 'strategy'>('events');
   const [syncData, setSyncData] = useState<SyncStatusData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -159,15 +161,15 @@ export const AiSyncHubModal: React.FC<AiSyncHubModalProps> = ({ isOpen, onClose 
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base sm:text-lg font-black text-white uppercase tracking-tight">
-                  Konektor Multi-AI & GitHub Bridge
+                  {tr('Konektor Multi-AI & GitHub Bridge', 'Multi-AI-Connector & GitHub Bridge')}
                 </h2>
                 <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-bold border border-emerald-500/30 flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  MCP 2.0 Aktywny
+                  {tr('MCP 2.0 Aktywny', 'MCP 2.0 Aktiv')}
                 </span>
               </div>
               <p className="text-xs text-zinc-400">
-                Współpraca Claude, Manus, ChatGPT i GitHub Actions w jednym repozytorium
+                {tr('Współpraca Claude, Manus, ChatGPT i GitHub Actions w jednym repozytorium', 'Zusammenarbeit von Claude, Manus, ChatGPT und GitHub Actions in einem Repository')}
               </p>
             </div>
           </div>
@@ -183,21 +185,21 @@ export const AiSyncHubModal: React.FC<AiSyncHubModalProps> = ({ isOpen, onClose 
         {/* Status Bar */}
         <div className="grid grid-cols-3 gap-2 px-5 py-3 bg-white/[0.02] border-b border-white/5 text-center text-xs">
           <div className="flex flex-col items-center">
-            <span className="text-[10px] text-zinc-400 uppercase font-semibold">Protokół MCP</span>
+            <span className="text-[10px] text-zinc-400 uppercase font-semibold">{tr('Protokół MCP', 'MCP-Protokoll')}</span>
             <span className="text-white font-mono font-bold flex items-center gap-1 text-[11px] mt-0.5">
               <CheckCircle2 size={12} className="text-emerald-400" /> /api/mcp
             </span>
           </div>
           <div className="flex flex-col items-center border-x border-white/5 px-2">
-            <span className="text-[10px] text-zinc-400 uppercase font-semibold">Bramka GitHub</span>
+            <span className="text-[10px] text-zinc-400 uppercase font-semibold">{tr('Bramka GitHub', 'GitHub-Gateway')}</span>
             <span className="text-white font-mono font-bold flex items-center gap-1 text-[11px] mt-0.5">
-              <Bot size={12} className="text-[#DC143C]" /> Webhook Aktywny
+              <Bot size={12} className="text-[#DC143C]" /> {tr('Webhook Aktywny', 'Webhook Aktiv')}
             </span>
           </div>
           <div className="flex flex-col items-center">
-            <span className="text-[10px] text-zinc-400 uppercase font-semibold">Zarejestrowane Zdarzenia</span>
+            <span className="text-[10px] text-zinc-400 uppercase font-semibold">{tr('Zarejestrowane Zdarzenia', 'Registrierte Ereignisse')}</span>
             <span className="text-white font-mono font-bold text-[11px] mt-0.5">
-              {syncData?.totalEvents || 0} zdarzeń
+              {syncData?.totalEvents || 0} {tr('zdarzeń', 'Ereignisse')}
             </span>
           </div>
         </div>
@@ -213,7 +215,7 @@ export const AiSyncHubModal: React.FC<AiSyncHubModalProps> = ({ isOpen, onClose 
             }`}
           >
             <GitPullRequest size={14} />
-            <span>Pull Requesty i Boty ({syncData?.recentPrEvents?.length || 0})</span>
+            <span>{tr('Pull Requesty i Boty', 'Pull Requests & Bots')} ({syncData?.recentPrEvents?.length || 0})</span>
           </button>
 
           <button
@@ -225,7 +227,7 @@ export const AiSyncHubModal: React.FC<AiSyncHubModalProps> = ({ isOpen, onClose 
             }`}
           >
             <Cpu size={14} />
-            <span>Podłączenie Claude / Manus / MCP</span>
+            <span>{tr('Podłączenie Claude / Manus / MCP', 'Claude / Manus / MCP verbinden')}</span>
           </button>
 
           <button
@@ -237,7 +239,7 @@ export const AiSyncHubModal: React.FC<AiSyncHubModalProps> = ({ isOpen, onClose 
             }`}
           >
             <ShieldCheck size={14} />
-            <span>Reguły Bezkonfliktowe</span>
+            <span>{tr('Reguły Bezkonfliktowe', 'Konfliktfreie Regeln')}</span>
           </button>
         </div>
 
@@ -249,7 +251,7 @@ export const AiSyncHubModal: React.FC<AiSyncHubModalProps> = ({ isOpen, onClose 
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <p className="text-xs text-zinc-300">
-                  Ostatnie zmiany zarejestrowane przez bramkę synchronizacji z GitHuba i zewnętrznych AI:
+                  {tr('Ostatnie zmiany zarejestrowane przez bramkę synchronizacji z GitHuba i zewnętrznych AI:', 'Letzte vom Synchronisierungs-Gateway erfasste Änderungen von GitHub und externen KIs:')}
                 </p>
                 <div className="flex items-center gap-2">
                   <button
@@ -257,13 +259,13 @@ export const AiSyncHubModal: React.FC<AiSyncHubModalProps> = ({ isOpen, onClose 
                     className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
                   >
                     <Plus size={13} />
-                    <span>Zgłoś zmianę innej AI</span>
+                    <span>{tr('Zgłoś zmianę innej AI', 'Änderung melden')}</span>
                   </button>
                   <button
                     onClick={fetchSyncStatus}
                     disabled={loading}
                     className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white transition-colors cursor-pointer"
-                    title="Odśwież zdarzenia"
+                    title={tr('Odśwież zdarzenia', 'Ereignisse aktualisieren')}
                   >
                     <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
                   </button>
@@ -276,7 +278,7 @@ export const AiSyncHubModal: React.FC<AiSyncHubModalProps> = ({ isOpen, onClose 
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-white flex items-center gap-1.5">
                       <Sparkles size={13} className="text-[#DC143C]" />
-                      Ręczna rejestracja zmian od innej inteligencji (Claude/Manus/ChatGPT)
+                      {tr('Ręczna rejestracja zmian od innej inteligencji (Claude/Manus/ChatGPT)', 'Manuelle Erfassung von Änderungen externer KIs (Claude/Manus/ChatGPT)')}
                     </span>
                     <button type="button" onClick={() => setShowManualForm(false)} className="text-zinc-500 hover:text-white">
                       <X size={14} />
@@ -285,10 +287,10 @@ export const AiSyncHubModal: React.FC<AiSyncHubModalProps> = ({ isOpen, onClose 
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                     <div>
-                      <label className="text-[10px] text-zinc-400 block mb-1">Tytuł zmiany lub Pull Requesta</label>
+                      <label className="text-[10px] text-zinc-400 block mb-1">{tr('Tytuł zmiany lub Pull Requesta', 'Titel der Änderung oder des Pull Requests')}</label>
                       <input
                         type="text"
-                        placeholder="np. Dodano nowe filtry w kalkulatorze"
+                        placeholder={tr('np. Dodano nowe filtry w kalkulatorze', 'z. B. Neue Filter im Rechner hinzugefügt')}
                         value={manualTitle}
                         onChange={(e) => setManualTitle(e.target.value)}
                         required
@@ -296,10 +298,10 @@ export const AiSyncHubModal: React.FC<AiSyncHubModalProps> = ({ isOpen, onClose 
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] text-zinc-400 block mb-1">Źródło AI / Autor</label>
+                      <label className="text-[10px] text-zinc-400 block mb-1">{tr('Źródło AI / Autor', 'KI-Quelle / Autor')}</label>
                       <input
                         type="text"
-                        placeholder="np. Claude Code / Manus"
+                        placeholder={tr('np. Claude Code / Manus', 'z. B. Claude Code / Manus')}
                         value={manualAuthor}
                         onChange={(e) => setManualAuthor(e.target.value)}
                         className="w-full px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-white focus:outline-none focus:border-[#DC143C]"
@@ -308,9 +310,9 @@ export const AiSyncHubModal: React.FC<AiSyncHubModalProps> = ({ isOpen, onClose 
                   </div>
 
                   <div className="text-xs">
-                    <label className="text-[10px] text-zinc-400 block mb-1">Krótki opis / zmienione pliki</label>
+                    <label className="text-[10px] text-zinc-400 block mb-1">{tr('Krótki opis / zmienione pliki', 'Kurzbeschreibung / geänderte Dateien')}</label>
                     <textarea
-                      placeholder="Opisz co zostało zmienione, aby AI Studio uwzględniło to przy kolejnych edycjach..."
+                      placeholder={tr('Opisz co zostało zmienione, aby AI Studio uwzględniło to przy kolejnych edycjach...', 'Beschreiben Sie die Änderungen für nachfolgende Bearbeitungen...')}
                       value={manualSummary}
                       onChange={(e) => setManualSummary(e.target.value)}
                       rows={2}
@@ -324,14 +326,14 @@ export const AiSyncHubModal: React.FC<AiSyncHubModalProps> = ({ isOpen, onClose 
                       onClick={() => setShowManualForm(false)}
                       className="px-3 py-1.5 rounded-lg text-zinc-400 hover:text-white text-xs cursor-pointer"
                     >
-                      Anuluj
+                      {tr('Anuluj', 'Abbrechen')}
                     </button>
                     <button
                       type="submit"
                       disabled={isSubmitting}
                       className="px-4 py-1.5 rounded-lg bg-[#DC143C] hover:bg-[#b01030] text-white font-bold text-xs cursor-pointer active:scale-95 transition-all shadow-md shadow-[#DC143C]/20"
                     >
-                      {isSubmitting ? 'Zapisywanie...' : 'Zarejestruj w AI Studio'}
+                      {isSubmitting ? tr('Zapisywanie...', 'Speichern...') : tr('Zarejestruj w AI Studio', 'Im Portal registrieren')}
                     </button>
                   </div>
                 </form>
@@ -360,7 +362,7 @@ export const AiSyncHubModal: React.FC<AiSyncHubModalProps> = ({ isOpen, onClose 
                         </div>
 
                         <span className="text-[10px] text-zinc-500 font-mono shrink-0">
-                          {new Date(pr.timestamp).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}
+                          {new Date(pr.timestamp).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}
                         </span>
                       </div>
 
@@ -383,7 +385,7 @@ export const AiSyncHubModal: React.FC<AiSyncHubModalProps> = ({ isOpen, onClose 
                             rel="noopener noreferrer"
                             className="text-[#DC143C] hover:underline flex items-center gap-1 font-semibold"
                           >
-                            <span>Otwórz na GitHubie</span>
+                            <span>{tr('Otwórz na GitHubie', 'Auf GitHub öffnen')}</span>
                             <ExternalLink size={11} />
                           </a>
                         )}
@@ -398,7 +400,7 @@ export const AiSyncHubModal: React.FC<AiSyncHubModalProps> = ({ isOpen, onClose 
                   ))
                 ) : (
                   <div className="text-center py-8 text-zinc-500 text-xs">
-                    Brak zarejestrowanych zdarzeń synchronizacji. Uruchom workflow na GitHubie lub dodaj zmianę ręcznie.
+                    {tr('Brak zarejestrowanych zdarzeń synchronizacji. Uruchom workflow na GitHubie lub dodaj zmianę ręcznie.', 'Keine Synchronisierungsereignisse registriert. Starten Sie den GitHub-Workflow oder fügen Sie manuell einen Eintrag hinzu.')}
                   </div>
                 )}
               </div>
@@ -411,10 +413,13 @@ export const AiSyncHubModal: React.FC<AiSyncHubModalProps> = ({ isOpen, onClose 
               <div className="p-4 rounded-2xl bg-[#DC143C]/10 border border-[#DC143C]/30 text-xs space-y-1.5">
                 <div className="font-bold text-white flex items-center gap-2">
                   <Cpu size={15} className="text-[#DC143C]" />
-                  <span>Jak podłączyć Claude Desktop, Manus lub ChatGPT do tego projektu?</span>
+                  <span>{tr('Jak podłączyć Claude Desktop, Manus lub ChatGPT do tego projektu?', 'Wie verbindet man Claude Desktop, Manus oder ChatGPT mit diesem Projekt?')}</span>
                 </div>
                 <p className="text-zinc-300 leading-relaxed">
-                  Ten projekt posiada wbudowany serwer <strong>Model Context Protocol (MCP 2.0)</strong> pod adresem <code>/api/mcp</code>. Zewnętrzne AI mogą z niego pobierać definicje komponentów, kontrakty TypeScript oraz listę bezpiecznych tras afiliacyjnych, eliminując ryzyko zepsucia aplikacji.
+                  {tr(
+                    'Ten projekt posiada wbudowany serwer Model Context Protocol (MCP 2.0) pod adresem /api/mcp. Zewnętrzne AI mogą z niego pobierać definicje komponentów, kontrakty TypeScript oraz listę bezpiecznych tras afiliacyjnych, eliminując ryzyko zepsucia aplikacji.',
+                    'Dieses Projekt verfügt über einen integrierten MCP-2.0-Server unter /api/mcp. Externe KIs können darüber Komponentendefinitionen, TypeScript-Verträge und sichere Affiliate-Routen abrufen.'
+                  )}
                 </p>
               </div>
 
@@ -423,14 +428,14 @@ export const AiSyncHubModal: React.FC<AiSyncHubModalProps> = ({ isOpen, onClose 
                 <div className="flex items-center justify-between">
                   <label className="text-[11px] font-bold text-zinc-300 uppercase tracking-wider flex items-center gap-1.5">
                     <Terminal size={13} className="text-emerald-400" />
-                    Konfiguracja dla Claude Desktop (claude_desktop_config.json)
+                    {tr('Konfiguracja dla Claude Desktop (claude_desktop_config.json)', 'Konfiguration für Claude Desktop (claude_desktop_config.json)')}
                   </label>
                   <button
                     onClick={handleCopyMcp}
                     className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
                   >
                     {copiedMcp ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
-                    <span>{copiedMcp ? 'Skopiowano!' : 'Kopiuj JSON'}</span>
+                    <span>{copiedMcp ? tr('Skopiowano!', 'Kopiert!') : tr('Kopiuj JSON', 'JSON kopieren')}</span>
                   </button>
                 </div>
 
@@ -444,14 +449,14 @@ export const AiSyncHubModal: React.FC<AiSyncHubModalProps> = ({ isOpen, onClose 
                 <div className="flex items-center justify-between">
                   <label className="text-[11px] font-bold text-zinc-300 uppercase tracking-wider flex items-center gap-1.5">
                     <Bot size={13} className="text-[#DC143C]" />
-                    URL Webhooka dla GitHub Actions & Botów PR
+                    {tr('URL Webhooka dla GitHub Actions & Botów PR', 'Webhook-URL für GitHub Actions & PR-Bots')}
                   </label>
                   <button
                     onClick={handleCopyWebhook}
                     className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
                   >
                     {copiedWebhook ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
-                    <span>{copiedWebhook ? 'Skopiowano!' : 'Kopiuj URL'}</span>
+                    <span>{copiedWebhook ? tr('Skopiowano!', 'Kopiert!') : tr('Kopiuj URL', 'URL kopieren')}</span>
                   </button>
                 </div>
 
@@ -459,7 +464,8 @@ export const AiSyncHubModal: React.FC<AiSyncHubModalProps> = ({ isOpen, onClose 
                   {webhookUrl}
                 </div>
                 <p className="text-[10px] text-zinc-500">
-                  Gotowy workflow został utworzony w repozytorium: <code>.github/workflows/ai-sync-bridge.yml</code>.
+                  {tr('Gotowy workflow został utworzony w repozytorium:', 'Der fertige Workflow liegt im Repository:')}{' '}
+                  <code>.github/workflows/ai-sync-bridge.yml</code>.
                 </p>
               </div>
             </div>
@@ -471,10 +477,10 @@ export const AiSyncHubModal: React.FC<AiSyncHubModalProps> = ({ isOpen, onClose 
               <div className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-2">
                 <div className="font-bold text-white flex items-center gap-2">
                   <ShieldCheck size={16} className="text-emerald-400" />
-                  <span>3 Złote Zasady Pracy z Wieloma AI na Jednym Kodzie</span>
+                  <span>{tr('3 Złote Zasady Pracy z Wieloma AI na Jednym Kodzie', '3 Goldene Regeln für die Zusammenarbeit mehrerer KIs')}</span>
                 </div>
                 <p className="text-zinc-300 leading-relaxed">
-                  Aby uniknąć konfliktów i nadpisywania kodu przez różne inteligencje, stosuj prosty podział:
+                  {tr('Aby uniknąć konfliktów i nadpisywania kodu przez różne inteligencje, stosuj prosty podział:', 'Um Konflikte und Überschreibungen zu vermeiden, empfiehlt sich diese Aufteilung:')}
                 </p>
               </div>
 
@@ -485,7 +491,7 @@ export const AiSyncHubModal: React.FC<AiSyncHubModalProps> = ({ isOpen, onClose 
                     <span>Google AI Studio</span>
                   </div>
                   <p className="text-[11px] text-zinc-400 leading-snug">
-                    Tworzenie i szlifowanie interfejsu React, symulatorów rat, kalkulatorów i bezpiecznego routingu afiliacyjnego w nowej karcie.
+                    {tr('Tworzenie i szlifowanie interfejsu React, symulatorów rat, kalkulatorów i bezpiecznego routingu afiliacyjnego w nowej karcie.', 'Entwicklung und Feinschliff der React-Oberfläche, Ratensimulatoren, Rechner und sicherer Affiliate-Routen.')}
                   </p>
                 </div>
 
@@ -495,7 +501,7 @@ export const AiSyncHubModal: React.FC<AiSyncHubModalProps> = ({ isOpen, onClose 
                     <span>Claude / Cursor</span>
                   </div>
                   <p className="text-[11px] text-zinc-400 leading-snug">
-                    Praca na dedykowanej gałęzi <code>feature/claude</code> – backend, skrobak M2M, zaawansowane testy jednostkowe.
+                    {tr('Praca na dedykowanej gałęzi feature/claude – backend, skrobak M2M, zaawansowane testy jednostkowe.', 'Arbeit auf dediziertem Branch feature/claude – Backend, M2M-Synchronisierung und Tests.')}
                   </p>
                 </div>
 
@@ -505,7 +511,7 @@ export const AiSyncHubModal: React.FC<AiSyncHubModalProps> = ({ isOpen, onClose 
                     <span>Manus / ChatGPT</span>
                   </div>
                   <p className="text-[11px] text-zinc-400 leading-snug">
-                    Automatyzacje, parsowanie dokumentów i analizy prawne – zmiany wklejane lub zaciągane przez Pull Requesty.
+                    {tr('Automatyzacje, parsowanie dokumentów i analizy prawne – zmiany wklejane lub zaciągane przez Pull Requesty.', 'Automatisierungen, Dokumenten-Parsing und rechtliche Analysen über Pull Requests.')}
                   </p>
                 </div>
               </div>
@@ -513,7 +519,11 @@ export const AiSyncHubModal: React.FC<AiSyncHubModalProps> = ({ isOpen, onClose 
               <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-200 text-[11px] flex items-start gap-2 leading-relaxed">
                 <AlertTriangle size={15} className="shrink-0 mt-0.5" />
                 <span>
-                  <strong>Najważniejsze:</strong> Zanim poprosisz AI Studio o modyfikację modułu, nad którym pracowała inna AI na GitHubie, zatwierdź jej PR lub powiedz mi o tym w czacie. Zapobiega to przypadkowemu cofnięciu kodu.
+                  <strong>{tr('Najważniejsze:', 'Wichtig:')}</strong>{' '}
+                  {tr(
+                    'Zanim poprosisz o modyfikację modułu, nad którym pracowała inna AI na GitHubie, zatwierdź jej PR lub wspomnij o tym w czacie. Zapobiega to przypadkowemu cofnięciu kodu.',
+                    'Bevor ein Modul geändert wird, an dem eine andere KI auf GitHub gearbeitet hat, sollte der PR gemerged oder im Chat erwähnt werden.'
+                  )}
                 </span>
               </div>
             </div>
@@ -530,7 +540,7 @@ export const AiSyncHubModal: React.FC<AiSyncHubModalProps> = ({ isOpen, onClose 
             onClick={onClose}
             className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs transition-colors cursor-pointer"
           >
-            Zamknij
+            {tr('Zamknij', 'Schließen')}
           </button>
         </div>
 

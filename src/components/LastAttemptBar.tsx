@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Copy, Check, Trash2, Clock, RotateCcw, AlertCircle, CheckCircle2, Sparkles } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { useLanguage } from '../context/LanguageContext';
 
 export interface LastAttemptState {
   time: string; // np. "12:03:36"
@@ -38,6 +39,7 @@ export const LastAttemptBar: React.FC<LastAttemptBarProps> = ({
   className = '',
   showErrorDetails = true,
 }) => {
+  const { tr, locale } = useLanguage();
   // Stan próby ładowany z pamięci lub przekazanych wartości
   const [attemptTime, setAttemptTime] = useState<string>(() => {
     try {
@@ -84,9 +86,14 @@ export const LastAttemptBar: React.FC<LastAttemptBarProps> = ({
   // Obsługa kopiowania próby
   const handleCopy = async () => {
     try {
-      const text = `Ostatnia próba obliczenia kalkulatora: ${attemptTime} • Postęp: ${progress}% • Status: ${
-        errorsFixed ? 'Poprawione' : hasErrors ? 'Wymaga poprawy' : 'Zakończona'
-      }`;
+      const text = tr(
+        `Ostatnia próba obliczenia kalkulatora: ${attemptTime} • Postęp: ${progress}% • Status: ${
+          errorsFixed ? 'Poprawione' : hasErrors ? 'Wymaga poprawy' : 'Zakończona'
+        }`,
+        `Letzter Rechner-Versuch: ${attemptTime} • Fortschritt: ${progress}% • Status: ${
+          errorsFixed ? 'Korrigiert' : hasErrors ? 'Korrektur erforderlich' : 'Abgeschlossen'
+        }`
+      );
       await navigator.clipboard.writeText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
@@ -101,9 +108,9 @@ export const LastAttemptBar: React.FC<LastAttemptBarProps> = ({
   const handleTrash = () => {
     try {
       localStorage.removeItem(STORAGE_KEY);
-      setAttemptTime(new Date().toLocaleTimeString('pl-PL'));
+      setAttemptTime(new Date().toLocaleTimeString(locale));
       setProgress(0);
-      setRetryToast('Wyczyszczono ostatnią próbę.');
+      setRetryToast(tr('Wyczyszczono ostatnią próbę.', 'Letzter Versuch gelöscht.'));
       setTimeout(() => setRetryToast(null), 3000);
       if (onClearAttempt) onClearAttempt();
     } catch {}
@@ -114,11 +121,11 @@ export const LastAttemptBar: React.FC<LastAttemptBarProps> = ({
     if (!errorsFixed || isRetrying) return;
 
     setIsRetrying(true);
-    const newTime = new Date().toLocaleTimeString('pl-PL');
+    const newTime = new Date().toLocaleTimeString(locale);
     setAttemptTime(newTime);
     setProgress(100);
 
-    setRetryToast('✓ Pomyślnie ponowiono próbę! Błędy zostały poprawione.');
+    setRetryToast(tr('✓ Pomyślnie ponowiono próbę! Błędy zostały poprawione.', '✓ Versuch erfolgreich wiederholt! Fehler wurden behoben.'));
     setTimeout(() => {
       setRetryToast(null);
       setIsRetrying(false);
@@ -140,8 +147,8 @@ export const LastAttemptBar: React.FC<LastAttemptBarProps> = ({
         <button
           onClick={handleCopy}
           className="hover:text-white transition-colors p-1 cursor-pointer rounded hover:bg-white/5 active:scale-90"
-          title="Kopiuj dane ostatniej próby"
-          aria-label="Kopiuj"
+          title={tr('Kopiuj dane ostatniej próby', 'Daten des letzten Versuchs kopieren')}
+          aria-label={tr('Kopiuj', 'Kopieren')}
         >
           {copied ? (
             <Check size={16} className="text-emerald-400 stroke-[2.5]" />
@@ -154,8 +161,8 @@ export const LastAttemptBar: React.FC<LastAttemptBarProps> = ({
         <button
           onClick={handleTrash}
           className="hover:text-rose-400 transition-colors p-1 cursor-pointer rounded hover:bg-white/5 active:scale-90"
-          title="Wyczyść ostatnią próbę"
-          aria-label="Usuń"
+          title={tr('Wyczyść ostatnią próbę', 'Letzten Versuch löschen')}
+          aria-label={tr('Usuń', 'Löschen')}
         >
           <Trash2 size={16} className="stroke-[1.8]" />
         </button>
@@ -172,12 +179,12 @@ export const LastAttemptBar: React.FC<LastAttemptBarProps> = ({
             }`}
             title={
               canRetry
-                ? 'Błędy zostały poprawione! Kliknij, aby ponowić próbę'
+                ? tr('Błędy zostały poprawione! Kliknij, aby ponowić próbę', 'Fehler behoben! Klicken Sie für einen neuen Versuch')
                 : hasErrors
-                ? 'Popraw błędy w kalkulacji, aby odblokować ponowienie próby'
-                : 'Brak błędów do poprawy lub brak poprzedniej nieudanej próby'
+                ? tr('Popraw błędy w kalkulacji, aby odblokować ponowienie próby', 'Korrigieren Sie die Eingabefehler, um den Neustart freizuschalten')
+                : tr('Brak błędów do poprawy lub brak poprzedniej nieudanej próby', 'Keine offenen Fehler oder kein fehlgeschlagener Versuch')
             }
-            aria-label="Ponów ostatnią próbę"
+            aria-label={tr('Ponów ostatnią próbę', 'Letzten Versuch wiederholen')}
           >
             <RotateCcw
               size={16}
@@ -185,7 +192,7 @@ export const LastAttemptBar: React.FC<LastAttemptBarProps> = ({
             />
             {canRetry && (
               <span className="text-[10px] font-black uppercase tracking-wider pr-1 hidden sm:inline text-emerald-400">
-                Ponów
+                {tr('Ponów', 'Wiederholen')}
               </span>
             )}
           </button>
@@ -238,7 +245,7 @@ export const LastAttemptBar: React.FC<LastAttemptBarProps> = ({
                 className="text-emerald-400 flex items-center justify-end gap-1 font-semibold text-right"
               >
                 <CheckCircle2 size={12} className="text-emerald-400" />
-                <span>Błędy poprawione — możesz ponowić próbę</span>
+                <span>{tr('Błędy poprawione — możesz ponowić próbę', 'Fehler behoben – Sie können den Versuch wiederholen')}</span>
               </motion.div>
             )}
 
@@ -248,7 +255,7 @@ export const LastAttemptBar: React.FC<LastAttemptBarProps> = ({
                 <span>
                   {errorMessages.length > 0
                     ? errorMessages[0]
-                    : 'Wykryto błędy w danych — popraw je, aby odblokować ponowienie'}
+                    : tr('Wykryto błędy w danych — popraw je, aby odblokować ponowienie', 'Datenfehler erkannt – korrigieren Sie diese zum Wiederholen')}
                 </span>
               </div>
             )}

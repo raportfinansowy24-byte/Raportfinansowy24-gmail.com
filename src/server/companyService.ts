@@ -690,12 +690,48 @@ export function generateEstimatedFinancials(company: CompanyRecord): CompanyFina
 // Generate deep AI Diagnostic using Gemini
 export async function runGeminiCompanyDiagnostic(
   company: CompanyRecord,
-  financials: CompanyFinancials
+  financials: CompanyFinancials,
+  lang: 'pl' | 'de' = 'pl'
 ): Promise<AiCompanyDiagnostic> {
   const apiKey = process.env.GEMINI_API_KEY;
+  const isDe = lang === 'de';
 
   // Fallback diagnostic if no key or error
-  const fallbackDiagnostic: AiCompanyDiagnostic = {
+  const fallbackDiagnostic: AiCompanyDiagnostic = isDe ? {
+    overallScore: 82,
+    financialStability: financials.summary.currentRatio >= 1.2 && financials.summary.netMarginPercent > 0 ? 'Hoch' as any : 'Moderat' as any,
+    verdictSummary: `${company.name} weist eine stabile Bilanzstruktur mit einer soliden Liquidität 3. Grades (${financials.summary.currentRatio}) sowie einer positiven Nettomarge (${financials.summary.netMarginPercent}%) auf. Das Unternehmen reicht regelmäßig Jahresabschlüsse im polnischen RDF-Register ein und weist keine Rückstände auf.`,
+    keyStrengths: [
+      `Solide Eigenkapitalbasis (${(financials.summary.equity / 1000000).toFixed(1)} Mio. PLN)`,
+      `Positives Umsatzwachstum im Jahresvergleich (+${financials.summary.yoyRevenueGrowth}%)`,
+      'Keine erfassten Steuer- oder Sozialversicherungsrückstände in Registern',
+      'Aktiver Status auf der offiziellen polnischen USt-Whitelist (Biała Lista MF)'
+    ],
+    keyRisks: [
+      'Einfluss der Kosteninflation auf die operative Marge in den nächsten Quartalen',
+      'Laufendes Monitoring des Forderungsumschlags bei größeren B2B-Aufträgen empfohlen'
+    ],
+    liquidityAssessment: `Die kurzfristige Liquiditätskennzahl (Current Ratio) beträgt ${financials.summary.currentRatio}, was auf eine pünktliche Bedienbarkeit laufender Verbindlichkeiten hinweist.`,
+    debtSustainability: `Der Verschuldungsgrad im Verhältnis zum Eigenkapital von ${financials.summary.debtToEquityRatio} liegt in einem konservativen, sicheren Rahmen.`,
+    b2bRecommendation: {
+      tradeCreditAllowed: true,
+      recommendedCreditLimit: `${Math.round(financials.summary.revenue * 0.05).toLocaleString('de-DE')} PLN`,
+      paymentTermsDays: 30,
+      monitoringAdvice: 'Standardmäßiges Quartals-Monitoring von KRS-Änderungen und Jahresabschlüssen empfohlen.'
+    },
+    suggestedFinancialProducts: [
+      {
+        title: 'Factoring mit Forderungsausfallversicherung',
+        type: 'factoring',
+        description: 'Liquiditätssicherung bei langen Zahlungszielen von Geschäftskunden'
+      },
+      {
+        title: 'Kontokorrent- und Betriebsmittelkredit',
+        type: 'credit',
+        description: 'Finanzierung des laufenden Geschäftsbetriebs und Wareneinkaufs'
+      }
+    ]
+  } : {
     overallScore: 82,
     financialStability: 'Wysoka',
     verdictSummary: `${company.name} wykazuje stabilną strukturę bilansową ze zdrowym wskaźnikiem płynności bieżącej (${financials.summary.currentRatio}) oraz dodatnią marżą netto (${financials.summary.netMarginPercent}%). Spółka regularnie składa sprawozdania finansowe w RDF i nie widnieje w rejestrach zaległości.`,
@@ -747,7 +783,39 @@ export async function runGeminiCompanyDiagnostic(
       }
     });
 
-    const prompt = `
+    const prompt = isDe ? `
+Sie sind leitender Finanzanalyst und B2B-Wirtschaftsprüfer beim Portal RaportFinansowy24.
+Analysieren Sie die folgenden Registerdaten und den Jahresabschluss eines polnischen Unternehmens und beantworten Sie die zentrale Frage für Geschäftspartner:
+"WAS PASSIERT WIRKLICH IN DIESEM UNTERNEHMEN?"
+
+UNTERNEHMENSDATEN:
+Name: ${company.name}
+KRS: ${company.krs}
+NIP: ${company.nip}
+Rechtsform: ${company.legalForm}
+Registrierungsdatum: ${company.registrationDate}
+Stammkapital: ${company.shareCapital} PLN
+USt-Status: ${company.vatStatus}
+Vorstand / Geschäftsführung: ${JSON.stringify(company.boardMembers)}
+Tätigkeitsgegenstand: ${JSON.stringify(company.pkdCodes)}
+Rückstände: ${JSON.stringify(company.arrears)}
+
+FINANZDATEN (BILANZ & GUV):
+Letzte 3 Jahre: ${JSON.stringify(financials.historical)}
+Kennzahlen-Übersicht: ${JSON.stringify(financials.summary)}
+
+AUFGABE (ANTWORTEN SIE AUSSCHLIESSLICH AUF DEUTSCH):
+1. Bewerten Sie das Unternehmen auf einer Skala von 1-100 (overallScore).
+2. Bestimmen Sie die Stabilität auf Deutsch (z. B. Hoch, Moderat, Erhöhtes Risiko, Kritisch) in financialStability.
+3. Schreiben Sie eine prägnante, direkte Diagnose auf Deutsch (verdictSummary, 2-3 Sätze).
+4. Nennen Sie 3-4 zentrale Stärken auf Deutsch (keyStrengths).
+5. Nennen Sie 2-3 reale Risiken oder Warnsignale auf Deutsch (keyRisks).
+6. Bewerten Sie Liquidität (liquidityAssessment) und Verschuldung (debtSustainability) auf Deutsch.
+7. Geben Sie eine B2B-Lieferantenkredit-Empfehlung (tradeCreditAllowed, recommendedCreditLimit in PLN, paymentTermsDays, monitoringAdvice auf Deutsch).
+8. Schlagen Sie 2 Finanzprodukte auf Deutsch vor (Factoring, Leasing, Betriebsmittelkredit).
+
+Geben Sie die Antwort als reines JSON zurück.
+` : `
 Jesteś głównym analitykiem finansowym i audytorem B2B w portalu RaportFinansowy24.
 Przeanalizuj poniższe dane rejestrowe i sprawozdanie finansowe polskiej spółki i odpowiedz na kluczowe pytanie przedsiębiorców:
 "CO NAPRAWDĘ DZIEJE SIĘ Z TĄ FIRMĄ?"
@@ -864,7 +932,7 @@ Zwróć odpowiedź w czystym JSON.
     const parsed = JSON.parse(aiResponse.text || '{}');
     return {
       overallScore: parsed.overallScore || 80,
-      financialStability: (parsed.financialStability as any) || 'Wysoka',
+      financialStability: (parsed.financialStability as any) || fallbackDiagnostic.financialStability,
       verdictSummary: parsed.verdictSummary || fallbackDiagnostic.verdictSummary,
       keyStrengths: parsed.keyStrengths || fallbackDiagnostic.keyStrengths,
       keyRisks: parsed.keyRisks || fallbackDiagnostic.keyRisks,

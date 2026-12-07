@@ -50,10 +50,12 @@ import {
 import { referralService, ReferralState } from '../services/referral.service';
 import { ReportFeedbackSurvey } from './ReportFeedbackSurvey';
 import { useTheme } from '../context/ThemeContext';
+import { useLanguage } from '../context/LanguageContext';
 
 export function CompanyAnalysis() {
   const { theme } = useTheme();
   const isHighContrast = theme === 'high-contrast';
+  const { language, tr, locale } = useLanguage();
 
   // Formatowany stan wejściowy NIP w UI
   const [nipInput, setNipInput] = useState('734-286-71-48'); // Domyślnie CD Projekt S.A.
@@ -113,18 +115,18 @@ export function CompanyAnalysis() {
     const roundedZ = Math.round(z * 100) / 100;
 
     let zone: 'safe' | 'warning' | 'danger' = 'safe';
-    let zoneLabel = 'Strefa Bezpieczna (Bardzo niskie ryzyko)';
+    let zoneLabel = tr('Strefa Bezpieczna (Bardzo niskie ryzyko)', 'Sicherer Bereich (Sehr geringes Risiko)');
     let zoneColor = 'text-emerald-400';
     let zoneBg = 'bg-emerald-950/20 border-emerald-500/30';
 
     if (roundedZ < 0) {
       zone = 'danger';
-      zoneLabel = 'Strefa Ryzyka Niewypłacalności';
+      zoneLabel = tr('Strefa Ryzyka Niewypłacalności', 'Insolvenzrisikobereich');
       zoneColor = 'text-rose-400';
       zoneBg = 'bg-rose-950/20 border-rose-500/30';
     } else if (roundedZ < 0.6) {
       zone = 'warning';
-      zoneLabel = 'Strefa Ostrzegawcza (Średnie ryzyko)';
+      zoneLabel = tr('Strefa Ostrzegawcza (Średnie ryzyko)', 'Warnbereich (Mittleres Risiko)');
       zoneColor = 'text-amber-400';
       zoneBg = 'bg-amber-950/20 border-amber-500/30';
     }
@@ -169,13 +171,35 @@ export function CompanyAnalysis() {
     handleSearch('7342867148');
   }, []);
 
+  // Odśwież diagnozę AI przy zmianie języka dla aktualnie załadowanej spółki
+  useEffect(() => {
+    if (!company || !financials) return;
+    let cancelled = false;
+    setAnalyzingAi(true);
+    fetchCompanyDiagnostic(company, financials, language)
+      .then((aiDiag) => {
+        if (!cancelled) setDiagnostic(aiDiag);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setAnalyzingAi(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [language]);
+
   const handleSearch = async (searchNip?: string) => {
     const rawTarget = searchNip !== undefined ? searchNip : nipInput;
     const validation = validateNip(rawTarget);
 
     // Blokada zapytania do API dla niepoprawnego NIP
     if (!validation.isValid) {
-      setError(validation.error || 'Wpisz poprawny 10-cyfrowy numer NIP.');
+      setError(
+        language === 'de'
+          ? 'Bitte geben Sie eine gültige 10-stellige polnische NIP-Nummer ein.'
+          : (validation.error || 'Wpisz poprawny 10-cyfrowy numer NIP.')
+      );
       return;
     }
 
@@ -191,7 +215,7 @@ export function CompanyAnalysis() {
       // Now run AI diagnostic
       setAnalyzingAi(true);
       try {
-        const aiDiag = await fetchCompanyDiagnostic(data.company, data.financials);
+        const aiDiag = await fetchCompanyDiagnostic(data.company, data.financials, language);
         setDiagnostic(aiDiag);
       } catch (aiErr) {
         console.warn('AI diagnostic failed, using standard rules:', aiErr);
@@ -199,7 +223,7 @@ export function CompanyAnalysis() {
         setAnalyzingAi(false);
       }
     } catch (err: any) {
-      setError(err.message || 'Nie udało się pobrać danych firmy. Spróbuj ponownie.');
+      setError(err.message || tr('Nie udało się pobrać danych firmy. Spróbuj ponownie.', 'Unternehmensdaten konnten nicht abgerufen werden. Bitte versuchen Sie es erneut.'));
       // W przypadku braku firmy lub błędu nie pokazujemy fikcyjnych danych
       setCompany(null);
       setFinancials(null);
@@ -250,7 +274,10 @@ export function CompanyAnalysis() {
         }
       } else {
         // Brak kredytów - otwórz program poleceń
-        setPdfError('Pobieranie oficjalnego certyfikowanego audytu PDF jest dostępne w wersji Premium. Odbierz darmowy kredyt polecając znajomego!');
+        setPdfError(tr(
+          'Pobieranie oficjalnego certyfikowanego audytu PDF jest dostępne w wersji Premium. Odbierz darmowy kredyt polecając znajomego!',
+          'Der Download des zertifizierten PDF-Audits ist in der Premium-Version verfügbar. Sichern Sie sich ein kostenloses Guthaben über unser Empfehlungsprogramm!'
+        ));
         setTimeout(() => setPdfError(null), 5000);
         window.dispatchEvent(new CustomEvent('open_referral_modal'));
         return;
@@ -261,35 +288,44 @@ export function CompanyAnalysis() {
     try {
       const effectiveDiagnostic: AiCompanyDiagnostic = diagnostic || {
         overallScore: Math.min(95, Math.max(45, Math.round(50 + (financials.summary.netMarginPercent > 0 ? 20 : -10) + (financials.summary.currentRatio >= 1.2 ? 15 : 0)))),
-        financialStability: financials.summary.currentRatio >= 1.2 && financials.summary.netMarginPercent > 0 ? 'Wysoka' : 'Umiarkowana',
-        verdictSummary: `Spółka ${company.name} wykazuje roczne przychody na poziomie ${formatPLN(financials.summary.revenue)} przy marży netto ${financials.summary.netMarginPercent}%. Wskaźnik płynności bieżącej wynosi ${financials.summary.currentRatio}x.`,
+        financialStability: financials.summary.currentRatio >= 1.2 && financials.summary.netMarginPercent > 0 ? tr('Wysoka', 'Hoch') : tr('Umiarkowana', 'Moderat') as any,
+        verdictSummary: tr(
+          `Spółka ${company.name} wykazuje roczne przychody na poziomie ${formatPLN(financials.summary.revenue)} przy marży netto ${financials.summary.netMarginPercent}%. Wskaźnik płynności bieżącej wynosi ${financials.summary.currentRatio}x.`,
+          `Das Unternehmen ${company.name} weist Jahresumsätze von ${formatPLN(financials.summary.revenue)} bei einer Nettomarge von ${financials.summary.netMarginPercent}% aus. Die Liquiditätskennzahl beträgt ${financials.summary.currentRatio}x.`
+        ),
         keyStrengths: [
-          `Stabilna baza kapitałowa: ${formatPLN(financials.summary.equity)} kapitału własnego`,
-          `Pozytywny wynik operacyjny EBITDA: ${formatPLN(financials.summary.ebitda)}`,
-          'Brak ujawnionych zaległości w rejestrach publicznych'
+          tr(`Stabilna baza kapitałowa: ${formatPLN(financials.summary.equity)} kapitału własnego`, `Stabile Eigenkapitalbasis: ${formatPLN(financials.summary.equity)} Eigenkapital`),
+          tr(`Pozytywny wynik operacyjny EBITDA: ${formatPLN(financials.summary.ebitda)}`, `Positives operatives EBITDA: ${formatPLN(financials.summary.ebitda)}`),
+          tr('Brak ujawnionych zaległości w rejestrach publicznych', 'Keine erfassten Rückstände in öffentlichen Registern')
         ],
         keyRisks: [
-          'Konieczność bieżącego monitorowania wskaźnika zadłużenia',
-          'Zalecana weryfikacja terminowości spłat wierzytelności handlowych'
+          tr('Konieczność bieżącego monitorowania wskaźnika zadłużenia', 'Laufende Überwachung des Verschuldungsgrads empfohlen'),
+          tr('Zalecana weryfikacja terminowości spłat wierzytelności handlowych', 'Prüfung der Zahlungsmoral bei Handelsforderungen empfohlen')
         ],
-        liquidityAssessment: `Wskaźnik płynności bieżącej wynosi ${financials.summary.currentRatio}x, co wskazuje na ${financials.summary.currentRatio >= 1.2 ? 'bezpieczną' : 'wymagającą uwagi'} zdolność regulowania zobowiązań.`,
-        debtSustainability: `Zadłużenie stanowi ${financials.summary.debtToEquityRatio}x kapitałów własnych, co mieści się w standardach branżowych.`,
+        liquidityAssessment: tr(
+          `Wskaźnik płynności bieżącej wynosi ${financials.summary.currentRatio}x, co wskazuje na ${financials.summary.currentRatio >= 1.2 ? 'bezpieczną' : 'wymagającą uwagi'} zdolność regulowania zobowiązań.`,
+          `Die aktuelle Liquiditätsquote beträgt ${financials.summary.currentRatio}x, was auf eine ${financials.summary.currentRatio >= 1.2 ? 'sichere' : 'beobachtungsbedürftige'} Zahlungsfähigkeit hinweist.`
+        ),
+        debtSustainability: tr(
+          `Zadłużenie stanowi ${financials.summary.debtToEquityRatio}x kapitałów własnych, co mieści się w standardach branżowych.`,
+          `Die Verschuldung beträgt das ${financials.summary.debtToEquityRatio}-fache des Eigenkapitals und liegt im Branchenstandard.`
+        ),
         b2bRecommendation: {
           tradeCreditAllowed: financials.summary.currentRatio >= 1.0,
           recommendedCreditLimit: financials.summary.revenue > 100000000 ? '500 000 PLN' : '100 000 PLN',
           paymentTermsDays: 30,
-          monitoringAdvice: 'Zalecany standardowy monitoring transakcji B2B.'
+          monitoringAdvice: tr('Zalecany standardowy monitoring transakcji B2B.', 'Standardmäßiges B2B-Transaktionsmonitoring empfohlen.')
         },
         suggestedFinancialProducts: [
           {
-            title: 'Faktoring z ubezpieczeniem należności',
+            title: tr('Faktoring z ubezpieczeniem należności', 'Factoring mit Forderungsversicherung'),
             type: 'factoring',
-            description: 'Finansowanie bieżących faktur z odroczonym terminem do 90 dni.'
+            description: tr('Finansowanie bieżących faktur z odroczonym terminem do 90 dni.', 'Vorfinanzierung laufender Rechnungen mit Zahlungsziel bis 90 Tage.')
           },
           {
-            title: 'Kredyt obrotowy w rachunku bieżącym',
+            title: tr('Kredyt obrotowy w rachunku bieżącym', 'Betriebsmittelkredit / Kontokorrentlinie'),
             type: 'credit',
-            description: 'Zapewnienie ciągłości finansowania operacyjnego.'
+            description: tr('Zapewnienie ciągłości finansowania operacyjnego.', 'Sicherung der laufenden operativen Liquidität.')
           }
         ]
       };
@@ -299,14 +335,14 @@ export function CompanyAnalysis() {
         financials,
         aiDiagnostic: effectiveDiagnostic,
         reportId: `RF24-${Date.now().toString().slice(-6)}`,
-        generatedAt: new Date().toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric' })
+        generatedAt: new Date().toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric' })
       };
-      generateCompanyAuditPdf(report);
+      generateCompanyAuditPdf(report, language);
       setPdfDownloaded(true);
       setTimeout(() => setPdfDownloaded(false), 3500);
     } catch (err) {
       console.error('Błąd generowania PDF:', err);
-      setPdfError('Nie udało się wygenerować raportu PDF. Spróbuj ponownie.');
+      setPdfError(tr('Nie udało się wygenerować raportu PDF. Spróbuj ponownie.', 'PDF-Bericht konnte nicht erstellt werden. Bitte versuchen Sie es erneut.'));
       setTimeout(() => setPdfError(null), 4000);
     } finally {
       setDownloadingPdf(false);
@@ -333,7 +369,7 @@ export function CompanyAnalysis() {
         setMonitorEmail('');
       }, 2500);
     } catch (err) {
-      setMonitorError('Wystąpił błąd podczas rejestracji monitoringu. Spróbuj ponownie.');
+      setMonitorError(tr('Wystąpił błąd podczas rejestracji monitoringu. Spróbuj ponownie.', 'Bei der Registrierung des Monitorings ist ein Fehler aufgetreten. Bitte versuchen Sie es erneut.'));
     } finally {
       setMonitorLoading(false);
     }
@@ -342,9 +378,9 @@ export function CompanyAnalysis() {
   // Format monetary values in PLN
   const formatPLN = (val?: number) => {
     if (val === undefined || val === null) return '-';
-    if (Math.abs(val) >= 1000000000) return `${(val / 1000000000).toFixed(2)} mld zł`;
-    if (Math.abs(val) >= 1000000) return `${(val / 1000000).toFixed(2)} mln zł`;
-    return `${val.toLocaleString('pl-PL')} zł`;
+    if (Math.abs(val) >= 1000000000) return `${(val / 1000000000).toFixed(2)} ${tr('mld zł', 'Mrd. PLN')}`;
+    if (Math.abs(val) >= 1000000) return `${(val / 1000000).toFixed(2)} ${tr('mln zł', 'Mio. PLN')}`;
+    return `${val.toLocaleString(locale)} ${tr('zł', 'PLN')}`;
   };
 
   // Chart data preparation
@@ -380,19 +416,22 @@ export function CompanyAnalysis() {
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#DC143C]/15 border border-[#DC143C]/30 text-[#FF0033] text-xs font-black uppercase tracking-wider mb-2">
               <Sparkles size={13} />
-              <span>Moduł B2B • Weryfikacja Rejestrów MF i KRS</span>
+              <span>{tr('Moduł B2B • Weryfikacja Rejestrów MF i KRS', 'B2B-Modul • Prüfung polnischer Register (MF & KRS)')}</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-              SPRAWDŹ FIRMĘ PO <span className="text-[#DC143C]">NIP</span>
+              {tr('SPRAWDŹ FIRMĘ PO ', 'FIRMENPRÜFUNG PER ')}<span className="text-[#DC143C]">NIP</span>
             </h1>
             <p className="text-zinc-400 text-xs sm:text-sm mt-1 max-w-2xl">
-              Wpisz 10-cyfrowy NIP podmiotu gospodarczego. System weryfikuje sumę kontrolną w czasie rzeczywistym i pobiera oficjalne dane finansowe z rejestrów publicznych.
+              {tr(
+                'Wpisz 10-cyfrowy NIP podmiotu gospodarczego. System weryfikuje sumę kontrolną w czasie rzeczywistym i pobiera oficjalne dane finansowe z rejestrów publicznych.',
+                'Geben Sie die 10-stellige polnische Steuernummer (NIP) ein. Das System prüft die Prüfsumme in Echtzeit und lädt offizielle Finanzdaten aus öffentlichen Registern.'
+              )}
             </p>
           </div>
 
           {/* Preset Chips */}
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] text-zinc-500 font-bold uppercase tracking-wider">Przetestuj na:</span>
+            <span className="text-[11px] text-zinc-500 font-bold uppercase tracking-wider">{tr('Przetestuj na:', 'Testen mit:')}</span>
             <button 
               type="button"
               onClick={() => handleSelectPreset('7342867148')}
@@ -419,7 +458,7 @@ export function CompanyAnalysis() {
               onClick={() => handleSelectPreset('5252819009')}
               className="px-3 py-1 rounded-full text-xs font-bold bg-white/5 hover:bg-white/15 border border-white/10 text-white transition-all cursor-pointer"
             >
-              MŚP IT (Tech)
+              {tr('MŚP IT (Tech)', 'KMU IT (Tech)')}
             </button>
           </div>
         </div>
@@ -443,8 +482,8 @@ export function CompanyAnalysis() {
                 value={nipInput}
                 onChange={handleNipChange}
                 onBlur={handleNipBlur}
-                placeholder="Wpisz NIP firmy"
-                aria-label="Wpisz NIP firmy"
+                placeholder={tr('Wpisz NIP firmy', 'NIP-Nummer eingeben')}
+                aria-label={tr('Wpisz NIP firmy', 'NIP-Nummer eingeben')}
                 className={`w-full pl-11 pr-36 py-3.5 sm:py-4 rounded-2xl bg-black/60 border text-white placeholder:text-zinc-500 text-base font-medium focus:outline-none transition-all ${
                   cleanDigits.length === 10 && nipValidation.isValid
                     ? 'border-emerald-500/60 focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400/50'
@@ -459,18 +498,18 @@ export function CompanyAnalysis() {
                 {cleanDigits.length === 10 && nipValidation.isValid && (
                   <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                     <Check size={13} className="stroke-[3]" />
-                    <span>✓ Poprawny NIP</span>
+                    <span>{tr('✓ Poprawny NIP', '✓ Gültige NIP')}</span>
                   </span>
                 )}
                 {((cleanDigits.length === 10 && !nipValidation.isValid) || cleanDigits.length > 10 || (cleanDigits.length > 0 && !/^\d+$/.test(cleanDigits))) && (
                   <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 border border-rose-500/30">
                     <AlertTriangle size={13} />
-                    <span>Nieprawidłowy NIP</span>
+                    <span>{tr('Nieprawidłowy NIP', 'Ungültige NIP')}</span>
                   </span>
                 )}
                 {cleanDigits.length > 0 && cleanDigits.length < 10 && /^\d+$/.test(cleanDigits) && (
                   <span className="text-[11px] font-semibold text-zinc-400 px-2 py-0.5">
-                    {cleanDigits.length}/10 cyfr
+                    {cleanDigits.length}/10 {tr('cyfr', 'Ziffern')}
                   </span>
                 )}
               </div>
@@ -485,11 +524,11 @@ export function CompanyAnalysis() {
               {loading ? (
                 <>
                   <RefreshCw size={18} className="animate-spin" />
-                  <span>Weryfikacja w rejestrach...</span>
+                  <span>{tr('Weryfikacja w rejestrach...', 'Registerprüfung läuft...')}</span>
                 </>
               ) : (
                 <>
-                  <span>ANALIZUJ FIRMĘ →</span>
+                  <span>{tr('ANALIZUJ FIRMĘ →', 'FIRMA ANALYSIEREN →')}</span>
                 </>
               )}
             </button>
@@ -499,7 +538,7 @@ export function CompanyAnalysis() {
           {((cleanDigits.length === 10 && !nipValidation.isValid) || cleanDigits.length > 10 || (cleanDigits.length > 0 && !/^\d+$/.test(cleanDigits))) && (
             <div className="mt-2 text-xs text-rose-400 font-semibold flex items-center gap-1.5 pl-2">
               <AlertTriangle size={13} className="shrink-0" />
-              <span>Nieprawidłowy NIP — upewnij się, że wpisujesz dokładnie 10 cyfr i suma kontrolna jest poprawna.</span>
+              <span>{tr('Nieprawidłowy NIP — upewnij się, że wpisujesz dokładnie 10 cyfr i suma kontrolna jest poprawna.', 'Ungültige NIP — prüfen Sie, ob genau 10 Ziffern mit korrekter Prüfsumme eingegeben wurden.')}</span>
             </div>
           )}
         </div>
@@ -539,17 +578,17 @@ export function CompanyAnalysis() {
                   {company.vatStatus.includes('Czynny') && (
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
                       <ShieldCheck size={13} />
-                      <span>Biała Lista MF • Czynny VAT</span>
+                      <span>{tr('Biała Lista MF • Czynny VAT', 'MF-Whitelist • Aktiver USt-Zahler')}</span>
                     </span>
                   )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-400 pt-1">
-                  <span><strong>NIP:</strong> {company.nip || 'Brak'}</span>
+                  <span><strong>NIP:</strong> {company.nip || tr('Brak', 'Keine')}</span>
                   <span>•</span>
-                  <span><strong>KRS:</strong> {company.krs || 'Brak'}</span>
+                  <span><strong>KRS:</strong> {company.krs || tr('Brak', 'Keine')}</span>
                   <span>•</span>
-                  <span><strong>REGON:</strong> {company.regon || 'Brak'}</span>
+                  <span><strong>REGON:</strong> {company.regon || tr('Brak', 'Keine')}</span>
                   <span>•</span>
                   <span className="flex items-center gap-1">
                     <MapPin size={12} className="text-zinc-500" />
@@ -564,19 +603,19 @@ export function CompanyAnalysis() {
                 {isReportUnlocked || referralState.isVipUnlimited ? (
                   <div className="px-3.5 py-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold text-xs flex items-center gap-1.5 shadow-sm">
                     <Crown size={14} className="text-amber-400" />
-                    <span>Raport Premium Odblokowany</span>
+                    <span>{tr('Raport Premium Odblokowany', 'Premium-Bericht freigeschaltet')}</span>
                   </div>
                 ) : (
                   <button
                     onClick={handleUnlockCurrentReport}
                     className="px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:opacity-95 text-black font-black text-xs flex items-center gap-1.5 shadow-[0_0_15px_rgba(245,158,11,0.25)] transition-all cursor-pointer active:scale-95"
-                    title="Odblokuj pełny audyt Altman Z-Score i certyfikowany PDF"
+                    title={tr('Odblokuj pełny audyt Altman Z-Score i certyfikowany PDF', 'Vollständiges Altman-Z-Score-Audit und zertifiziertes PDF freischalten')}
                   >
                     <Sparkles size={14} />
                     <span>
                       {referralState.premiumCredits > 0
-                        ? `Odblokuj Raport (${referralState.premiumCredits} darmowych)`
-                        : 'Odblokuj Raport (Poleć znajomemu)'}
+                        ? tr(`Odblokuj Raport (${referralState.premiumCredits} darmowych)`, `Bericht freischalten (${referralState.premiumCredits} gratis)`)
+                        : tr('Odblokuj Raport (Poleć znajomemu)', 'Bericht freischalten (Empfehlen)')}
                     </span>
                   </button>
                 )}
@@ -590,22 +629,22 @@ export function CompanyAnalysis() {
                       ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-[0_0_15px_rgba(16,185,129,0.3)]'
                       : 'bg-white/10 hover:bg-white/20 border border-white/15 text-white'
                   }`}
-                  title="Pobierz oficjalny raport finansowy spółki w formacie PDF (A4)"
+                  title={tr('Pobierz oficjalny raport finansowy spółki w formacie PDF (A4)', 'Offiziellen Finanzbericht des Unternehmens als PDF (A4) herunterladen')}
                 >
                   {downloadingPdf ? (
                     <>
                       <RefreshCw size={15} className="animate-spin text-[#DC143C]" />
-                      <span>Generowanie PDF...</span>
+                      <span>{tr('Generowanie PDF...', 'PDF wird erstellt...')}</span>
                     </>
                   ) : pdfDownloaded ? (
                     <>
                       <CheckCircle2 size={15} className="text-emerald-400" />
-                      <span>Raport PDF pobrany!</span>
+                      <span>{tr('Raport PDF pobrany!', 'PDF-Bericht heruntergeladen!')}</span>
                     </>
                   ) : (
                     <>
                       <Download size={15} className="text-[#DC143C]" />
-                      <span>Pobierz Raport PDF (B2B)</span>
+                      <span>{tr('Pobierz Raport PDF (B2B)', 'PDF-Bericht laden (B2B)')}</span>
                     </>
                   )}
                 </button>
@@ -616,7 +655,7 @@ export function CompanyAnalysis() {
                   className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#DC143C] to-[#990022] hover:opacity-95 text-white font-bold text-xs flex items-center gap-2 transition-all shadow-[0_0_15px_rgba(220,20,60,0.3)]"
                 >
                   <BellRing size={15} />
-                  <span>Włącz Monitoring KRS</span>
+                  <span>{tr('Włącz Monitoring KRS', 'KRS-Monitoring aktivieren')}</span>
                 </button>
               </div>
             </div>
@@ -638,7 +677,15 @@ export function CompanyAnalysis() {
               <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center justify-between animate-fade-in">
                 <div className="flex items-center gap-2">
                   <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
-                  <span><strong>Sukces:</strong> Raport finansowy spółki <strong>{company.name}</strong> został wygenerowany i pobrany jako 2-stronicowy dokument PDF (A4) ze scoringiem B2B i historią bilansową.</span>
+                  <span>
+                    <strong>{tr('Sukces:', 'Erfolg:')}</strong>{' '}
+                    {tr('Raport finansowy spółki ', 'Der Finanzbericht für ')}
+                    <strong>{company.name}</strong>
+                    {tr(
+                      ' został wygenerowany i pobrany jako 2-stronicowy dokument PDF (A4) ze scoringiem B2B i historią bilansową.',
+                      ' wurde als 2-seitiges PDF-Dokument (A4) mit B2B-Scoring und Bilanzhistorie erstellt und heruntergeladen.'
+                    )}
+                  </span>
                 </div>
               </div>
             )}
@@ -646,43 +693,43 @@ export function CompanyAnalysis() {
             {/* Quick Metrics Grid */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-4">
               <div className="p-3.5 rounded-2xl bg-white/5 border border-white/5">
-                <div className="text-[10px] uppercase font-bold text-zinc-400 tracking-wider">Przychody (2024)</div>
+                <div className="text-[10px] uppercase font-bold text-zinc-400 tracking-wider">{tr('Przychody (2024)', 'Umsatzerlöse (2024)')}</div>
                 <div className="text-base sm:text-lg font-black text-white mt-1">
                   {formatPLN(financials.summary.revenue)}
                 </div>
                 <div className="text-[11px] text-emerald-400 flex items-center gap-1 mt-0.5">
                   <TrendingUp size={11} />
-                  <span>+{financials.summary.yoyRevenueGrowth}% r/r</span>
+                  <span>+{financials.summary.yoyRevenueGrowth}% {tr('r/r', 'J/J')}</span>
                 </div>
               </div>
 
               <div className="p-3.5 rounded-2xl bg-white/5 border border-white/5">
-                <div className="text-[10px] uppercase font-bold text-zinc-400 tracking-wider">EBITDA (Wynik operacyjny)</div>
+                <div className="text-[10px] uppercase font-bold text-zinc-400 tracking-wider">{tr('EBITDA (Wynik operacyjny)', 'EBITDA (Betriebsergebnis)')}</div>
                 <div className="text-base sm:text-lg font-black text-emerald-300 mt-1">
                   {formatPLN(financials.summary.ebitda)}
                 </div>
                 <div className="text-[11px] text-zinc-400 mt-0.5">
-                  Zysk netto: {formatPLN(financials.summary.netProfit)}
+                  {tr('Zysk netto:', 'Nettogewinn:')} {formatPLN(financials.summary.netProfit)}
                 </div>
               </div>
 
               <div className="p-3.5 rounded-2xl bg-white/5 border border-white/5">
-                <div className="text-[10px] uppercase font-bold text-zinc-400 tracking-wider">Płynność bieżąca (Current)</div>
+                <div className="text-[10px] uppercase font-bold text-zinc-400 tracking-wider">{tr('Płynność bieżąca (Current)', 'Liquidität 3. Grades (Current)')}</div>
                 <div className="text-base sm:text-lg font-black text-white mt-1">
                   {financials.summary.currentRatio}x
                 </div>
                 <div className={`text-[11px] mt-0.5 ${financials.summary.currentRatio >= 1.2 ? 'text-emerald-400' : 'text-amber-400'}`}>
-                  {financials.summary.currentRatio >= 1.2 ? 'Bezpieczna płynność' : 'Wskaźnik obniżony'}
+                  {financials.summary.currentRatio >= 1.2 ? tr('Bezpieczna płynność', 'Sichere Liquidität') : tr('Wskaźnik obniżony', 'Reduzierte Quote')}
                 </div>
               </div>
 
               <div className="p-3.5 rounded-2xl bg-white/5 border border-white/5">
-                <div className="text-[10px] uppercase font-bold text-zinc-400 tracking-wider">Kapitał własny</div>
+                <div className="text-[10px] uppercase font-bold text-zinc-400 tracking-wider">{tr('Kapitał własny', 'Eigenkapital')}</div>
                 <div className="text-base sm:text-lg font-black text-white mt-1">
                   {formatPLN(financials.summary.equity)}
                 </div>
                 <div className="text-[11px] text-zinc-400 mt-0.5">
-                  Zadłużenie: {financials.summary.debtToEquityRatio}x kapitału
+                  {tr('Zadłużenie:', 'Verschuldung:')} {financials.summary.debtToEquityRatio}x {tr('kapitału', 'des EK')}
                 </div>
               </div>
             </div>
@@ -697,10 +744,10 @@ export function CompanyAnalysis() {
                 </div>
                 <div>
                   <h3 className="text-lg font-black text-white tracking-tight flex items-center gap-2">
-                    <span>Diagnoza AI: Co naprawdę dzieje się z tą firmą?</span>
+                    <span>{tr('Diagnoza AI: Co naprawdę dzieje się z tą firmą?', 'KI-Diagnose: Wie steht es wirklich um diese Firma?')}</span>
                     <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded bg-[#DC143C] text-white">Gemini 3.8</span>
                   </h3>
-                  <p className="text-xs text-zinc-400">Głęboka analiza sprawozdań finansowych, rotacji kapitału i wiarygodności płatniczej</p>
+                  <p className="text-xs text-zinc-400">{tr('Głęboka analiza sprawozdań finansowych, rotacji kapitału i wiarygodności płatniczej', 'Tiefgehende Analyse von Jahresabschlüssen, Kapitalumschlag und Zahlungsmoral')}</p>
                 </div>
               </div>
 
@@ -709,7 +756,7 @@ export function CompanyAnalysis() {
                 <div className="flex items-center gap-3 shrink-0 flex-wrap">
                   <div className="flex items-center gap-3 bg-black/40 border border-white/10 px-4 py-2 rounded-2xl">
                     <div className="text-right">
-                      <div className="text-[10px] uppercase font-bold text-zinc-400">Scoring Wiarygodności</div>
+                      <div className="text-[10px] uppercase font-bold text-zinc-400">{tr('Scoring Wiarygodności', 'Bonitäts-Scoring')}</div>
                       <div className="text-xs font-bold text-emerald-400">{diagnostic.financialStability}</div>
                     </div>
                     <div className="text-2xl font-black text-white bg-[#DC143C]/20 px-3 py-1 rounded-xl border border-[#DC143C]/40 text-[#FF0033]">
@@ -722,10 +769,10 @@ export function CompanyAnalysis() {
                     onClick={handleDownloadPdf}
                     disabled={downloadingPdf}
                     className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-semibold text-xs flex items-center gap-1.5 transition-all shadow-sm"
-                    title="Pobierz audyt AI do pliku PDF"
+                    title={tr('Pobierz audyt AI do pliku PDF', 'KI-Audit als PDF herunterladen')}
                   >
                     <Download size={14} className="text-[#DC143C]" />
-                    <span>Audyt PDF</span>
+                    <span>{tr('Audyt PDF', 'Audit-PDF')}</span>
                   </button>
                 </div>
               )}
@@ -734,7 +781,7 @@ export function CompanyAnalysis() {
             {analyzingAi ? (
               <div className="py-8 flex flex-col items-center justify-center gap-3">
                 <RefreshCw size={24} className="animate-spin text-[#DC143C]" />
-                <span className="text-xs text-zinc-300 font-medium">Model Gemini 3.8 Flash przetwarza bilans i pozycje RZiS spółki...</span>
+                <span className="text-xs text-zinc-300 font-medium">{tr('Model Gemini 3.8 Flash przetwarza bilans i pozycje RZiS spółki...', 'Das KI-Modell verarbeitet Bilanz und GuV-Positionen...')}</span>
               </div>
             ) : diagnostic ? (
               <div className="space-y-4">
@@ -751,7 +798,7 @@ export function CompanyAnalysis() {
                   <div className="p-4 rounded-2xl bg-emerald-950/20 border border-emerald-500/20 space-y-2">
                     <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-emerald-400">
                       <CheckCircle2 size={14} />
-                      <span>Kluczowe mocne strony</span>
+                      <span>{tr('Kluczowe mocne strony', 'Zentrale Stärken')}</span>
                     </div>
                     <ul className="space-y-1.5 text-xs text-zinc-300">
                       {diagnostic.keyStrengths.map((str, idx) => (
@@ -767,7 +814,7 @@ export function CompanyAnalysis() {
                   <div className="p-4 rounded-2xl bg-red-950/20 border border-red-500/20 space-y-2">
                     <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-red-400">
                       <AlertTriangle size={14} />
-                      <span>Czynniki ryzyka & uwagi</span>
+                      <span>{tr('Czynniki ryzyka & uwagi', 'Risikofaktoren & Hinweise')}</span>
                     </div>
                     <ul className="space-y-1.5 text-xs text-zinc-300">
                       {diagnostic.keyRisks.map((risk, idx) => (
@@ -785,7 +832,7 @@ export function CompanyAnalysis() {
                   <div className="space-y-1">
                     <div className="text-[10px] uppercase font-bold tracking-wider text-blue-400 flex items-center gap-1.5">
                       <ShieldCheck size={13} />
-                      <span>Rekomendacja Handlowa B2B (Kredyt Kupiecki)</span>
+                      <span>{tr('Rekomendacja Handlowa B2B (Kredyt Kupiecki)', 'B2B-Handelsempfehlung (Lieferantenkredit)')}</span>
                     </div>
                     <div className="text-xs text-zinc-300">
                       {diagnostic.b2bRecommendation.monitoringAdvice}
@@ -794,12 +841,12 @@ export function CompanyAnalysis() {
 
                   <div className="flex items-center gap-4 shrink-0">
                     <div className="text-left md:text-right">
-                      <div className="text-[10px] text-zinc-400 font-medium">Bezpieczny limit kupiecki</div>
+                      <div className="text-[10px] text-zinc-400 font-medium">{tr('Bezpieczny limit kupiecki', 'Sicheres Kreditlimit')}</div>
                       <div className="text-sm font-black text-white">{diagnostic.b2bRecommendation.recommendedCreditLimit}</div>
                     </div>
                     <div className="text-left md:text-right">
-                      <div className="text-[10px] text-zinc-400 font-medium">Termin płatności</div>
-                      <div className="text-sm font-black text-emerald-400">{diagnostic.b2bRecommendation.paymentTermsDays} dni</div>
+                      <div className="text-[10px] text-zinc-400 font-medium">{tr('Termin płatności', 'Zahlungsziel')}</div>
+                      <div className="text-sm font-black text-emerald-400">{diagnostic.b2bRecommendation.paymentTermsDays} {tr('dni', 'Tage')}</div>
                     </div>
                   </div>
                 </div>
@@ -815,23 +862,23 @@ export function CompanyAnalysis() {
                         <div className="space-y-1">
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="text-[10px] uppercase font-black tracking-wider text-amber-300 bg-amber-500/20 px-2 py-0.5 rounded border border-amber-500/30 flex items-center gap-1">
-                              <Crown size={11} /> Moduł Raportu Premium
+                              <Crown size={11} /> {tr('Moduł Raportu Premium', 'Premium-Berichtsmodul')}
                             </span>
-                            <span className="text-xs font-bold text-white">Indeks Ryzyka Niewypłacalności (Polski Model Altmana Z-Score)</span>
+                            <span className="text-xs font-bold text-white">{tr('Indeks Ryzyka Niewypłacalności (Polski Model Altmana Z-Score)', 'Insolvenzrisiko-Index (Polnisches Altman-Z-Score-Modell)')}</span>
                           </div>
                           <p className="text-[11px] text-zinc-400 max-w-xl">
-                            Wieloczynnikowa analiza prawdopodobieństwa upadłości wg modelu prof. E. Mączyńskiej (Instytut Nauk Ekonomicznych PAN).
+                            {tr('Wieloczynnikowa analiza prawdopodobieństwa upadłości wg modelu prof. E. Mączyńskiej (Instytut Nauk Ekonomicznych PAN).', 'Multifaktorielle Insolvenzwahrscheinlichkeitsanalyse nach dem Modell von Prof. E. Mączyńska (PAN).')}
                           </p>
                         </div>
 
                         {isUnlocked ? (
                           <div className="flex items-center gap-3 shrink-0 bg-black/60 px-4 py-2.5 rounded-xl border border-white/10">
                             <div className="text-right">
-                              <div className="text-[10px] text-zinc-400 font-bold uppercase">Wskaźnik Z-Score</div>
+                              <div className="text-[10px] text-zinc-400 font-bold uppercase">{tr('Wskaźnik Z-Score', 'Z-Score-Wert')}</div>
                               <div className={`text-xl font-black ${altman.zoneColor}`}>{altman.score}</div>
                             </div>
                             <div className="border-l border-white/10 pl-3">
-                              <div className="text-[10px] text-zinc-400 uppercase font-bold">Ocena Ryzyka</div>
+                              <div className="text-[10px] text-zinc-400 uppercase font-bold">{tr('Ocena Ryzyka', 'Risikobewertung')}</div>
                               <div className={`text-xs font-bold ${altman.zoneColor}`}>{altman.zoneLabel}</div>
                             </div>
                           </div>
@@ -843,8 +890,8 @@ export function CompanyAnalysis() {
                             <Lock size={13} />
                             <span>
                               {referralState.premiumCredits > 0
-                                ? `Odblokuj Z-Score (1 kredyt)`
-                                : `Odblokuj za darmo (Poleć znajomemu)`}
+                                ? tr(`Odblokuj Z-Score (1 kredyt)`, `Z-Score freischalten (1 Credit)`)
+                                : tr(`Odblokuj za darmo (Poleć znajomemu)`, `Gratis freischalten (Empfehlen)`)}
                             </span>
                           </button>
                         )}
@@ -854,13 +901,13 @@ export function CompanyAnalysis() {
                         <div className="mt-3 pt-3 border-t border-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-zinc-400">
                           <span className="flex items-center gap-1.5">
                             <Gift size={13} className="text-[#DC143C]" />
-                            Dostępne kredyty Premium na Twoim koncie: <strong className="text-white">{referralState.premiumCredits}</strong>
+                            {tr('Dostępne kredyty Premium na Twoim koncie:', 'Verfügbare Premium-Credits auf Ihrem Konto:')} <strong className="text-white">{referralState.premiumCredits}</strong>
                           </span>
                           <button
                             onClick={() => window.dispatchEvent(new CustomEvent('open_referral_modal'))}
                             className="text-amber-300 hover:underline font-bold text-left sm:text-right cursor-pointer"
                           >
-                            Zaproś znajomego i odbierz +2 darmowe kredyty →
+                            {tr('Zaproś znajomego i odbierz +2 darmowe kredyty →', 'Freund einladen & +2 gratis Credits sichern →')}
                           </button>
                         </div>
                       )}
@@ -877,9 +924,9 @@ export function CompanyAnalysis() {
               <div>
                 <h4 className="text-base font-bold text-white flex items-center gap-2">
                   <FileText size={18} className="text-[#DC143C]" />
-                  <span>Sprawozdanie Finansowe: Bilans i Rachunek Zysków i Strat</span>
+                  <span>{tr('Sprawozdanie Finansowe: Bilans i Rachunek Zysków i Strat', 'Jahresabschluss: Bilanz und Gewinn- & Verlustrechnung')}</span>
                 </h4>
-                <p className="text-xs text-zinc-400">Dane ze złożonych sprawozdań finansowych w Repozytorium Dokumentów Finansowych (RDF)</p>
+                <p className="text-xs text-zinc-400">{tr('Dane ze złożonych sprawozdań finansowych w Repozytorium Dokumentów Finansowych (RDF)', 'Daten aus eingereichten Jahresabschlüssen im Finanzdokumenten-Register (RDF)')}</p>
               </div>
 
               {/* View Switcher: Table vs Charts + PDF Button */}
@@ -895,7 +942,7 @@ export function CompanyAnalysis() {
                     }`}
                   >
                     <FileText size={13} />
-                    <span>Tabela</span>
+                    <span>{tr('Tabela', 'Tabelle')}</span>
                   </button>
                   <button
                     type="button"
@@ -907,7 +954,7 @@ export function CompanyAnalysis() {
                     }`}
                   >
                     <TrendingUp size={13} />
-                    <span>Wykresy & Trendy</span>
+                    <span>{tr('Wykresy & Trendy', 'Diagramme & Trends')}</span>
                   </button>
                 </div>
 
@@ -916,10 +963,10 @@ export function CompanyAnalysis() {
                   onClick={handleDownloadPdf}
                   disabled={downloadingPdf}
                   className="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-semibold text-xs flex items-center gap-1.5 transition-all shadow-sm"
-                  title="Eksportuj pełne zestawienie finansowe do PDF"
+                  title={tr('Eksportuj pełne zestawienie finansowe do PDF', 'Vollständigen Finanzbericht als PDF exportieren')}
                 >
                   <Download size={14} className="text-[#DC143C]" />
-                  <span className="hidden sm:inline">Eksportuj do PDF</span>
+                  <span className="hidden sm:inline">{tr('Eksportuj do PDF', 'Als PDF exportieren')}</span>
                   <span className="sm:hidden">PDF</span>
                 </button>
               </div>
@@ -931,58 +978,58 @@ export function CompanyAnalysis() {
                 <table className="w-full text-left text-xs text-zinc-300">
                   <thead className="bg-white/5 uppercase text-[10px] font-black text-zinc-400 border-b border-white/10">
                     <tr>
-                      <th className="py-3 px-4">Pozycja sprawozdania</th>
+                      <th className="py-3 px-4">{tr('Pozycja sprawozdania', 'Berichtsposition')}</th>
                       <th className="py-3 px-4 text-right">2022</th>
                       <th className="py-3 px-4 text-right">2023</th>
-                      <th className="py-3 px-4 text-right">2024 (Ostatni)</th>
-                      <th className="py-3 px-4 text-right">Zmiana r/r</th>
+                      <th className="py-3 px-4 text-right">{tr('2024 (Ostatni)', '2024 (Aktuell)')}</th>
+                      <th className="py-3 px-4 text-right">{tr('Zmiana r/r', 'Veränd. J/J')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5">
                     <tr className="hover:bg-white/5 transition-colors font-semibold text-white">
-                      <td className="py-3 px-4">Przychody netto ze sprzedaży</td>
+                      <td className="py-3 px-4">{tr('Przychody netto ze sprzedaży', 'Nettoumsatzerlöse')}</td>
                       <td className="py-3 px-4 text-right">{formatPLN(financials.historical[0]?.revenue)}</td>
                       <td className="py-3 px-4 text-right">{formatPLN(financials.historical[1]?.revenue)}</td>
                       <td className="py-3 px-4 text-right">{formatPLN(financials.historical[2]?.revenue)}</td>
                       <td className="py-3 px-4 text-right text-emerald-400 font-bold">+{financials.summary.yoyRevenueGrowth}%</td>
                     </tr>
                     <tr className="hover:bg-white/5 transition-colors">
-                      <td className="py-2.5 px-4">Koszty działalności operacyjnej</td>
+                      <td className="py-2.5 px-4">{tr('Koszty działalności operacyjnej', 'Betriebliche Aufwendungen')}</td>
                       <td className="py-2.5 px-4 text-right">{formatPLN(financials.historical[0]?.operatingCosts)}</td>
                       <td className="py-2.5 px-4 text-right">{formatPLN(financials.historical[1]?.operatingCosts)}</td>
                       <td className="py-2.5 px-4 text-right">{formatPLN(financials.historical[2]?.operatingCosts)}</td>
                       <td className="py-2.5 px-4 text-right text-zinc-400">-</td>
                     </tr>
                     <tr className="hover:bg-white/5 transition-colors font-bold text-emerald-300 bg-emerald-950/10">
-                      <td className="py-2.5 px-4">EBITDA (Wynik operacyjny powiększony o amortyzację)</td>
+                      <td className="py-2.5 px-4">{tr('EBITDA (Wynik operacyjny powiększony o amortyzację)', 'EBITDA (Betriebsergebnis + Abschreibungen)')}</td>
                       <td className="py-2.5 px-4 text-right">{formatPLN(financials.historical[0]?.ebitda)}</td>
                       <td className="py-2.5 px-4 text-right">{formatPLN(financials.historical[1]?.ebitda)}</td>
                       <td className="py-2.5 px-4 text-right">{formatPLN(financials.historical[2]?.ebitda)}</td>
-                      <td className="py-2.5 px-4 text-right text-emerald-400">Stabilna</td>
+                      <td className="py-2.5 px-4 text-right text-emerald-400">{tr('Stabilna', 'Stabil')}</td>
                     </tr>
                     <tr className="hover:bg-white/5 transition-colors font-semibold text-white">
-                      <td className="py-2.5 px-4">Zysk netto</td>
+                      <td className="py-2.5 px-4">{tr('Zysk netto', 'Nettogewinn')}</td>
                       <td className="py-2.5 px-4 text-right">{formatPLN(financials.historical[0]?.netProfit)}</td>
                       <td className="py-2.5 px-4 text-right">{formatPLN(financials.historical[1]?.netProfit)}</td>
                       <td className="py-2.5 px-4 text-right">{formatPLN(financials.historical[2]?.netProfit)}</td>
-                      <td className="py-2.5 px-4 text-right text-emerald-400 font-bold">{financials.summary.netMarginPercent}% marży</td>
+                      <td className="py-2.5 px-4 text-right text-emerald-400 font-bold">{financials.summary.netMarginPercent}% {tr('marży', 'Marge')}</td>
                     </tr>
                     <tr className="hover:bg-white/5 transition-colors">
-                      <td className="py-2.5 px-4">Aktywa razem (Suma bilansowa)</td>
+                      <td className="py-2.5 px-4">{tr('Aktywa razem (Suma bilansowa)', 'Aktiva gesamt (Bilanzsumme)')}</td>
                       <td className="py-2.5 px-4 text-right">{formatPLN(financials.historical[0]?.assets)}</td>
                       <td className="py-2.5 px-4 text-right">{formatPLN(financials.historical[1]?.assets)}</td>
                       <td className="py-2.5 px-4 text-right">{formatPLN(financials.historical[2]?.assets)}</td>
                       <td className="py-2.5 px-4 text-right text-zinc-400">-</td>
                     </tr>
                     <tr className="hover:bg-white/5 transition-colors">
-                      <td className="py-2.5 px-4">Kapitał własny</td>
+                      <td className="py-2.5 px-4">{tr('Kapitał własny', 'Eigenkapital')}</td>
                       <td className="py-2.5 px-4 text-right">{formatPLN(financials.historical[0]?.equity)}</td>
                       <td className="py-2.5 px-4 text-right">{formatPLN(financials.historical[1]?.equity)}</td>
                       <td className="py-2.5 px-4 text-right">{formatPLN(financials.historical[2]?.equity)}</td>
                       <td className="py-2.5 px-4 text-right text-zinc-400">-</td>
                     </tr>
                     <tr className="hover:bg-white/5 transition-colors">
-                      <td className="py-2.5 px-4">Zobowiązania ogółem</td>
+                      <td className="py-2.5 px-4">{tr('Zobowiązania ogółem', 'Verbindlichkeiten gesamt')}</td>
                       <td className="py-2.5 px-4 text-right">{formatPLN(financials.historical[0]?.liabilities)}</td>
                       <td className="py-2.5 px-4 text-right">{formatPLN(financials.historical[1]?.liabilities)}</td>
                       <td className="py-2.5 px-4 text-right">{formatPLN(financials.historical[2]?.liabilities)}</td>
@@ -1001,9 +1048,9 @@ export function CompanyAnalysis() {
                     <div>
                       <div className="text-xs font-bold text-white flex items-center gap-1.5">
                         <TrendingUp size={14} className="text-[#DC143C]" />
-                        <span>Przychody i Wynik Netto</span>
+                        <span>{tr('Przychody i Wynik Netto', 'Umsatz und Nettoergebnis')}</span>
                       </div>
-                      <div className="text-[10px] text-zinc-400">2022–2024 (w mln PLN)</div>
+                      <div className="text-[10px] text-zinc-400">{tr('2022–2024 (w mln PLN)', '2022–2024 (in Mio. PLN)')}</div>
                     </div>
 
                     <div className="inline-flex rounded-lg bg-white/5 p-0.5 border border-white/10 self-start sm:self-auto">
@@ -1014,7 +1061,7 @@ export function CompanyAnalysis() {
                           financialChartMode === 'revenue_profit' ? 'bg-[#DC143C] text-white' : 'text-zinc-400'
                         }`}
                       >
-                        Przychody/Zysk
+                        {tr('Przychody/Zysk', 'Umsatz/Gewinn')}
                       </button>
                       <button
                         type="button"
@@ -1023,7 +1070,7 @@ export function CompanyAnalysis() {
                           financialChartMode === 'margins' ? 'bg-[#DC143C] text-white' : 'text-zinc-400'
                         }`}
                       >
-                        Marża %
+                        {tr('Marża %', 'Marge %')}
                       </button>
                     </div>
                   </div>
@@ -1038,8 +1085,8 @@ export function CompanyAnalysis() {
                           <Tooltip 
                             contentStyle={{ backgroundColor: '#18181e', borderColor: '#ffffff20', borderRadius: '8px', fontSize: '11px', color: '#fff' }}
                             formatter={(value: any, name: string) => [
-                              `${Number(value).toFixed(2)} mln zł`,
-                              name === 'przychody' ? 'Przychody' : name === 'zyskNetto' ? 'Zysk Netto' : 'EBITDA'
+                              `${Number(value).toFixed(2)} ${tr('mln zł', 'Mio. PLN')}`,
+                              name === 'przychody' ? tr('Przychody', 'Umsatz') : name === 'zyskNetto' ? tr('Zysk Netto', 'Nettogewinn') : 'EBITDA'
                             ]}
                           />
                           <Bar dataKey="przychody" name="przychody" fill="#DC143C" radius={[4, 4, 0, 0]} maxBarSize={35} />
@@ -1052,7 +1099,7 @@ export function CompanyAnalysis() {
                           <YAxis stroke="#71717a" fontSize={10} tickLine={false} tickFormatter={(v) => `${v}%`} />
                           <Tooltip 
                             contentStyle={{ backgroundColor: '#18181e', borderColor: '#ffffff20', borderRadius: '8px', fontSize: '11px', color: '#fff' }}
-                            formatter={(value: any) => [`${Number(value).toFixed(1)}%`, 'Marża Netto']}
+                            formatter={(value: any) => [`${Number(value).toFixed(1)}%`, tr('Marża Netto', 'Nettomarge')]}
                           />
                           <Line type="monotone" dataKey="marzaNetto" name="marzaNetto" stroke="#34D399" strokeWidth={2.5} dot={{ r: 4, fill: '#10B981' }} />
                         </ComposedChart>
@@ -1066,9 +1113,9 @@ export function CompanyAnalysis() {
                   <div>
                     <div className="text-xs font-bold text-white flex items-center gap-1.5">
                       <Landmark size={14} className="text-emerald-400" />
-                      <span>Kapitał Własny vs Zobowiązania</span>
+                      <span>{tr('Kapitał Własny vs Zobowiązania', 'Eigenkapital vs. Verbindlichkeiten')}</span>
                     </div>
-                    <div className="text-[10px] text-zinc-400">Pasywa bilansowe w mln PLN</div>
+                    <div className="text-[10px] text-zinc-400">{tr('Pasywa bilansowe w mln PLN', 'Passiva der Bilanz in Mio. PLN')}</div>
                   </div>
 
                   <div className="h-48 w-full">
@@ -1080,8 +1127,8 @@ export function CompanyAnalysis() {
                         <Tooltip 
                           contentStyle={{ backgroundColor: '#18181e', borderColor: '#ffffff20', borderRadius: '8px', fontSize: '11px', color: '#fff' }}
                           formatter={(value: any, name: string) => [
-                            `${Number(value).toFixed(2)} mln zł`,
-                            name === 'kapitalWlasny' ? 'Kapitał własny' : 'Zobowiązania'
+                            `${Number(value).toFixed(2)} ${tr('mln zł', 'Mio. PLN')}`,
+                            name === 'kapitalWlasny' ? tr('Kapitał własny', 'Eigenkapital') : tr('Zobowiązania', 'Verbindlichkeiten')
                           ]}
                         />
                         <Area type="monotone" dataKey="kapitalWlasny" name="kapitalWlasny" stroke="#10B981" fill="#10B98120" />
@@ -1098,7 +1145,7 @@ export function CompanyAnalysis() {
           <div className="rounded-3xl p-5 bg-[#16161c] border border-white/10 shadow-xl space-y-4">
             <h4 className="text-base font-bold text-white flex items-center gap-2">
               <Users size={18} className="text-[#DC143C]" />
-              <span>Organy Zarządcze i Reprezentacja (Dział 2 KRS)</span>
+              <span>{tr('Organy Zarządcze i Reprezentacja (Dział 2 KRS)', 'Geschäftsführung & Vertretung (Abteilung 2 KRS)')}</span>
             </h4>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -1109,7 +1156,7 @@ export function CompanyAnalysis() {
                   {member.appointmentDate && (
                     <div className="text-[11px] text-zinc-400 mt-1 flex items-center gap-1">
                       <Calendar size={11} />
-                      <span>Data powołania: {member.appointmentDate}</span>
+                      <span>{tr('Data powołania:', 'Bestellt seit:')} {member.appointmentDate}</span>
                     </div>
                   )}
                 </div>
@@ -1119,7 +1166,7 @@ export function CompanyAnalysis() {
                 <div key={`sup-${i}`} className="p-3.5 rounded-2xl bg-white/5 border border-white/5">
                   <div className="text-[10px] uppercase font-bold text-blue-400">{member.role}</div>
                   <div className="text-sm font-bold text-white mt-0.5">{member.name}</div>
-                  <div className="text-[11px] text-zinc-400 mt-1">Rada Nadzorcza</div>
+                  <div className="text-[11px] text-zinc-400 mt-1">{tr('Rada Nadzorcza', 'Aufsichtsrat')}</div>
                 </div>
               ))}
             </div>
@@ -1130,10 +1177,13 @@ export function CompanyAnalysis() {
             <div className="rounded-3xl p-5 sm:p-6 bg-gradient-to-r from-[#1a1418] via-[#16161e] to-black border border-white/10 shadow-xl">
               <div className="flex items-center gap-2 mb-3">
                 <Landmark size={18} className="text-[#DC143C]" />
-                <h4 className="text-base font-bold text-white">Dopasowane Finansowanie dla tej Spółki</h4>
+                <h4 className="text-base font-bold text-white">{tr('Dopasowane Finansowanie dla tej Spółki', 'Passende Finanzierung für dieses Unternehmen')}</h4>
               </div>
               <p className="text-xs text-zinc-400 mb-4">
-                Na podstawie wielkości obrotów ({formatPLN(financials.summary.revenue)}) i marży netto wytypowano optymalne instrumenty finansowania:
+                {tr(
+                  `Na podstawie wielkości obrotów (${formatPLN(financials.summary.revenue)}) i marży netto wytypowano optymalne instrumenty finansowania:`,
+                  `Auf Basis des Umsatzes (${formatPLN(financials.summary.revenue)}) und der Nettomarge wurden optimale Finanzierungsinstrumente ausgewählt:`
+                )}
               </p>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1147,7 +1197,7 @@ export function CompanyAnalysis() {
                       onClick={() => window.location.href = '/loan'}
                       className="px-3 py-2 rounded-xl bg-[#DC143C]/20 hover:bg-[#DC143C] text-[#FF0033] hover:text-white border border-[#DC143C]/40 text-xs font-bold transition-all shrink-0 flex items-center gap-1"
                     >
-                      <span>Sprawdź oferty</span>
+                      <span>{tr('Sprawdź oferty', 'Angebote prüfen')}</span>
                       <ChevronRight size={14} />
                     </button>
                   </div>
@@ -1188,14 +1238,14 @@ export function CompanyAnalysis() {
                   <BellRing size={18} />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-white">Monitoring Finansowy Spółki 24/7</h3>
-                  <p className="text-[11px] text-zinc-400">Automatyczne alerty zmian w KRS i rejestrach dłużników</p>
+                  <h3 className="text-base font-bold text-white">{tr('Monitoring Finansowy Spółki 24/7', 'Unternehmens-Finanzmonitoring 24/7')}</h3>
+                  <p className="text-[11px] text-zinc-400">{tr('Automatyczne alerty zmian w KRS i rejestrach dłużników', 'Automatische Alarme bei Änderungen im KRS und Schuldnerregistern')}</p>
                 </div>
               </div>
 
               {company && (
                 <div className="p-3 rounded-xl bg-white/5 border border-white/5 text-xs text-zinc-300 mb-4">
-                  <div><strong>Śledzona firma:</strong> {company.name}</div>
+                  <div><strong>{tr('Śledzona firma:', 'Überwachtes Unternehmen:')}</strong> {company.name}</div>
                   <div className="text-[11px] text-zinc-400">NIP: {company.nip} | KRS: {company.krs}</div>
                 </div>
               )}
@@ -1203,8 +1253,8 @@ export function CompanyAnalysis() {
               {monitorSuccess ? (
                 <div className="py-6 text-center space-y-2">
                   <CheckCircle2 size={36} className="text-emerald-400 mx-auto" />
-                  <div className="text-sm font-bold text-white">Monitoring został pomyślnie aktywowany!</div>
-                  <p className="text-xs text-zinc-400">Powiadomienia o zmianach w KRS i nowych wpisach będą wysyłane na podany adres e-mail.</p>
+                  <div className="text-sm font-bold text-white">{tr('Monitoring został pomyślnie aktywowany!', 'Monitoring wurde erfolgreich aktiviert!')}</div>
+                  <p className="text-xs text-zinc-400">{tr('Powiadomienia o zmianach w KRS i nowych wpisach będą wysyłane na podany adres e-mail.', 'Benachrichtigungen über KRS-Änderungen und neue Einträge werden an die angegebene E-Mail-Adresse gesendet.')}</p>
                 </div>
               ) : (
                 <form onSubmit={handleMonitoringSubmit} className="space-y-4">
@@ -1215,21 +1265,21 @@ export function CompanyAnalysis() {
                     </div>
                   )}
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-zinc-300">Twój adres e-mail (do wysyłki alertów B2B):</label>
+                    <label className="text-xs font-bold text-zinc-300">{tr('Twój adres e-mail (do wysyłki alertów B2B):', 'Ihre E-Mail-Adresse (für B2B-Alarme):')}</label>
                     <input
                       type="email"
                       required
                       value={monitorEmail}
                       onChange={(e) => setMonitorEmail(e.target.value)}
-                      placeholder="jan.kowalski@twoja-firma.pl"
+                      placeholder={tr('jan.kowalski@twoja-firma.pl', 'max.mustermann@ihre-firma.de')}
                       className="w-full px-4 py-3 rounded-xl bg-black/50 border border-white/15 text-white text-sm focus:outline-none focus:border-[#DC143C]"
                     />
                   </div>
 
                   <div className="space-y-1 text-[11px] text-zinc-400">
-                    <div className="flex items-center gap-1.5"><Check size={12} className="text-emerald-400" /> Alert o nowych wpisach komorniczych i wierzytelnościach</div>
-                    <div className="flex items-center gap-1.5"><Check size={12} className="text-emerald-400" /> Powiadomienie o zmianach w zarządzie i umowie spółki</div>
-                    <div className="flex items-center gap-1.5"><Check size={12} className="text-emerald-400" /> Raport natychmiast po złożeniu sprawozdania finansowego</div>
+                    <div className="flex items-center gap-1.5"><Check size={12} className="text-emerald-400" /> {tr('Alert o nowych wpisach komorniczych i wierzytelnościach', 'Alarm bei neuen Vollstreckungs- und Forderungseinträgen')}</div>
+                    <div className="flex items-center gap-1.5"><Check size={12} className="text-emerald-400" /> {tr('Powiadomienie o zmianach w zarządzie i umowie spółki', 'Benachrichtigung bei Vorstands- und Satzungsänderungen')}</div>
+                    <div className="flex items-center gap-1.5"><Check size={12} className="text-emerald-400" /> {tr('Raport natychmiast po złożeniu sprawozdania finansowego', 'Bericht sofort nach Einreichung eines neuen Jahresabschlusses')}</div>
                   </div>
 
                   <button
@@ -1237,7 +1287,9 @@ export function CompanyAnalysis() {
                     disabled={monitorLoading}
                     className="w-full py-3 rounded-xl bg-[#DC143C] hover:bg-[#b01030] text-white font-bold text-sm transition-all shadow-[0_0_15px_rgba(220,20,60,0.3)] disabled:opacity-50"
                   >
-                    {monitorLoading ? 'Aktywowanie monitoringu...' : 'Aktywuj Bezpłatny Monitoring 24/7'}
+                    {monitorLoading
+                      ? tr('Aktywowanie monitoringu...', 'Monitoring wird aktiviert...')
+                      : tr('Aktywuj Bezpłatny Monitoring 24/7', 'Kostenloses 24/7-Monitoring aktivieren')}
                   </button>
                 </form>
               )}

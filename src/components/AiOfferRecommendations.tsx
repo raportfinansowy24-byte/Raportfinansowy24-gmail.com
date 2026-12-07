@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Offer } from '../services/aiOfferService';
 import { ShieldCheck, Clock, Zap, ArrowRight, TrendingUp, CheckCircle2, Lock, RefreshCw } from 'lucide-react';
 import { motion } from 'motion/react';
+import { useLanguage } from '../context/LanguageContext';
 
 interface DailyOfferStatus {
   offerId: string | null;
@@ -17,16 +18,16 @@ interface DailyOfferStatus {
   totalClicksToday: number;
 }
 
-const getFallbackTodayDisplay = () => {
+const getFallbackTodayDisplay = (locale: string) => {
   try {
     return {
-      date: new Intl.DateTimeFormat('pl-PL', {
+      date: new Intl.DateTimeFormat(locale, {
         timeZone: 'Europe/Warsaw',
         day: '2-digit',
         month: '2-digit',
         year: 'numeric',
       }).format(new Date()),
-      time: new Intl.DateTimeFormat('pl-PL', {
+      time: new Intl.DateTimeFormat(locale, {
         timeZone: 'Europe/Warsaw',
         hour: '2-digit',
         minute: '2-digit',
@@ -47,8 +48,9 @@ export function AiOfferRecommendations({
   onSelectOffer?: (offer: Offer) => void;
   source?: string;
 }) {
+  const { tr, locale } = useLanguage();
   const [dailyStatusMap, setDailyStatusMap] = useState<Record<string, DailyOfferStatus>>({});
-  const fallbackNow = getFallbackTodayDisplay();
+  const fallbackNow = getFallbackTodayDisplay(locale);
 
   useEffect(() => {
     let cancelled = false;
@@ -95,18 +97,33 @@ export function AiOfferRecommendations({
 
     if (!desc || desc.toLowerCase().includes('systemowy') || desc.toLowerCase().includes('zapasow') || desc.length < 15) {
       if (text.includes('hipoteczn') || text.includes('mieszkaniow') || text.includes('velodom')) {
-        return 'Oferta wybrana z katalogu hipotecznego na podstawie aktualnego RRSO, marży banku oraz dostępności finansowania online.';
+        return tr(
+          'Oferta wybrana z katalogu hipotecznego na podstawie aktualnego RRSO, marży banku oraz dostępności finansowania online.',
+          'Angebot aus dem Hypothekenkatalog auf Basis des aktuellen effektiven Jahreszinses (RRSO), der Bankmarge und der Online-Verfügbarkeit ausgewählt.'
+        );
       }
       if (text.includes('konto')) {
-        return 'Konto wybrane z aktualnego katalogu na podstawie opłat za prowadzenie, kosztów karty oraz procesu otwarcia online.';
+        return tr(
+          'Konto wybrane z aktualnego katalogu na podstawie opłat za prowadzenie, kosztów karty oraz procesu otwarcia online.',
+          'Konto aus dem aktuellen Katalog auf Basis der Kontoführungsgebühren, Kartenkosten und Online-Eröffnung ausgewählt.'
+        );
       }
       if (text.includes('lokat') || text.includes('oszczędn')) {
-        return 'Produkt oszczędnościowy wybrany z katalogu na podstawie oprocentowania i ochrony środków przez Bankowy Fundusz Gwarancyjny.';
+        return tr(
+          'Produkt oszczędnościowy wybrany z katalogu na podstawie oprocentowania i ochrony środków przez Bankowy Fundusz Gwarancyjny.',
+          'Sparprodukt aus dem Katalog auf Basis des Zinssatzes und der Einlagensicherung durch den Bankgarantiefonds (BFG) ausgewählt.'
+        );
       }
       if (text.includes('konsolid')) {
-        return 'Oferta konsolidacyjna dobrana z katalogu pod kątem oprocentowania oraz możliwości połączenia rat online.';
+        return tr(
+          'Oferta konsolidacyjna dobrana z katalogu pod kątem oprocentowania oraz możliwości połączenia rat online.',
+          'Umschuldungsangebot aus dem Katalog hinsichtlich des Zinssatzes und der Möglichkeit zur Online-Zusammenlegung von Raten ausgewählt.'
+        );
       }
-      return 'Oferta wybrana z aktualnego katalogu pod kątem kosztów całkowitych (RRSO), przejrzystych warunków i wniosku online.';
+      return tr(
+        'Oferta wybrana z aktualnego katalogu pod kątem kosztów całkowitych (RRSO), przejrzystych warunków i wniosku online.',
+        'Angebot aus dem aktuellen Katalog hinsichtlich der Gesamtkosten (eff. Jahreszins), transparenter Konditionen und Online-Antrag ausgewählt.'
+      );
     }
     return desc;
   };
@@ -118,76 +135,76 @@ export function AiOfferRecommendations({
     const isDeposit = !isMortgage && (text.includes('lokat') || text.includes('oszczędn'));
     const isConsolidation = !isMortgage && text.includes('konsolid');
 
-    let label1 = 'RRSO / Koszt';
-    let value1 = offer.rrso || offer.interestRate || 'Wg tabeli banku';
-    let sub1 = 'Z katalogu ofert';
+    let label1 = tr('RRSO / Koszt', 'Eff. Zins / Kosten');
+    let value1 = offer.rrso || offer.interestRate || tr('Wg tabeli banku', 'Laut Banktarif');
+    let sub1 = tr('Z katalogu ofert', 'Aus dem Angebotskatalog');
 
-    let label2 = 'Proces wniosku';
+    let label2 = tr('Proces wniosku', 'Antragsprozess');
     let value2 = offer.decisionTime || 'Online';
-    let sub2 = 'Wniosek u partnera';
+    let sub2 = tr('Wniosek u partnera', 'Antrag beim Partner');
 
-    let label3 = 'Kwota / Parametr';
-    let value3 = offer.maxAmount || 'Wg oferty banku';
-    let sub3 = 'Zależnie od oceny zdolności';
+    let label3 = tr('Kwota / Parametr', 'Betrag / Parameter');
+    let value3 = offer.maxAmount || tr('Wg oferty banku', 'Laut Bankangebot');
+    let sub3 = tr('Zależnie od oceny zdolności', 'Abhängig von der Bonität');
 
-    let ctaTitle = 'Przejdź do Oferty Partnera';
+    let ctaTitle = tr('Przejdź do Oferty Partnera', 'Zum Partnerangebot');
 
     if (isMortgage) {
-      label1 = 'Oprocentowanie / RRSO';
-      value1 = offer.rrso || 'Wg tabeli banku';
-      sub1 = 'Dane z katalogu ofert';
+      label1 = tr('Oprocentowanie / RRSO', 'Zinssatz / Eff. Zins');
+      value1 = offer.rrso || tr('Wg tabeli banku', 'Laut Banktarif');
+      sub1 = tr('Dane z katalogu ofert', 'Daten aus dem Angebotskatalog');
 
-      label2 = 'Wkład własny';
-      value2 = 'od 10% LTV';
-      sub2 = 'Zależnie od banku';
+      label2 = tr('Wkład własny', 'Eigenkapital');
+      value2 = tr('od 10% LTV', 'ab 10% LTV');
+      sub2 = tr('Zależnie od banku', 'Je nach Bank');
 
-      label3 = 'Finansowanie';
-      value3 = offer.maxAmount || 'Wg zdolności';
-      sub3 = 'Kredyt hipoteczny';
+      label3 = tr('Finansowanie', 'Finanzierung');
+      value3 = offer.maxAmount || tr('Wg zdolności', 'Nach Bonität');
+      sub3 = tr('Kredyt hipoteczny', 'Hypothekenkredit');
 
-      ctaTitle = 'Sprawdź Warunki w Banku';
+      ctaTitle = tr('Sprawdź Warunki w Banku', 'Konditionen bei der Bank prüfen');
     } else if (isAccount) {
-      label1 = 'Opłata za konto';
-      value1 = offer.rrso || 'Wg tabeli opłat';
-      sub1 = 'Warunki banku';
+      label1 = tr('Opłata za konto', 'Kontogebühr');
+      value1 = offer.rrso || tr('Wg tabeli opłat', 'Laut Gebührentabelle');
+      sub1 = tr('Warunki banku', 'Bankkonditionen');
 
-      label2 = 'Otwarcie';
+      label2 = tr('Otwarcie', 'Eröffnung');
       value2 = offer.decisionTime || 'Online';
-      sub2 = 'Wniosek internetowy';
+      sub2 = tr('Wniosek internetowy', 'Online-Antrag');
 
-      label3 = 'Bonus / Parametr';
-      value3 = offer.maxAmount || 'Wg regulaminu';
-      sub3 = 'Szczegóły u partnera';
+      label3 = tr('Bonus / Parametr', 'Prämie / Parameter');
+      value3 = offer.maxAmount || tr('Wg regulaminu', 'Laut Teilnahmebedingungen');
+      sub3 = tr('Szczegóły u partnera', 'Details beim Partner');
 
-      ctaTitle = 'Sprawdź Konto w Banku';
+      ctaTitle = tr('Sprawdź Konto w Banku', 'Konto bei der Bank prüfen');
     } else if (isDeposit) {
-      label1 = 'Oprocentowanie';
-      value1 = offer.rrso || 'Wg oferty';
-      sub1 = 'W skali roku';
+      label1 = tr('Oprocentowanie', 'Zinssatz');
+      value1 = offer.rrso || tr('Wg oferty', 'Laut Angebot');
+      sub1 = tr('W skali roku', 'Pro Jahr (p.a.)');
 
-      label2 = 'Gwarancja';
+      label2 = tr('Gwarancja', 'Sicherung');
       value2 = 'BFG';
-      sub2 = 'Do 100 000 EUR';
+      sub2 = tr('Do 100 000 EUR', 'Bis 100.000 EUR');
 
-      label3 = 'Parametr';
-      value3 = offer.maxAmount || 'Wg oferty';
-      sub3 = 'Depozyt bankowy';
+      label3 = tr('Parametr', 'Parameter');
+      value3 = offer.maxAmount || tr('Wg oferty', 'Laut Angebot');
+      sub3 = tr('Depozyt bankowy', 'Bankeinlage');
 
-      ctaTitle = 'Sprawdź Ofertę Lokaty';
+      ctaTitle = tr('Sprawdź Ofertę Lokaty', 'Festgeldangebot prüfen');
     } else if (isConsolidation) {
-      label1 = 'Oprocentowanie / RRSO';
-      value1 = offer.rrso || 'Wg oferty';
-      sub1 = 'Jedna rata';
+      label1 = tr('Oprocentowanie / RRSO', 'Zinssatz / Eff. Zins');
+      value1 = offer.rrso || tr('Wg oferty', 'Laut Angebot');
+      sub1 = tr('Jedna rata', 'Eine Monatsrate');
 
-      label2 = 'Proces';
+      label2 = tr('Proces', 'Ablauf');
       value2 = offer.decisionTime || 'Online';
-      sub2 = 'Ocena zdolności';
+      sub2 = tr('Ocena zdolności', 'Bonitätsprüfung');
 
-      label3 = 'Kwota';
-      value3 = offer.maxAmount || 'Wg zdolności';
-      sub3 = 'Spłata zobowiązań';
+      label3 = tr('Kwota', 'Betrag');
+      value3 = offer.maxAmount || tr('Wg zdolności', 'Nach Bonität');
+      sub3 = tr('Spłata zobowiązań', 'Ablösung von Krediten');
 
-      ctaTitle = 'Sprawdź Konsolidację';
+      ctaTitle = tr('Sprawdź Konsolidację', 'Umschuldung prüfen');
     }
 
     return { label1, value1, sub1, label2, value2, sub2, label3, value3, sub3, ctaTitle, isMortgage };
@@ -202,13 +219,16 @@ export function AiOfferRecommendations({
       <div className="flex flex-col items-center text-center space-y-2 mb-6">
         <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-zinc-900 border border-white/15 text-zinc-200 text-[11px] font-bold uppercase tracking-wider mb-1">
           <RefreshCw size={12} className="text-emerald-400" />
-          <span>Katalog ofert · Odświeżono {headerDate}</span>
+          <span>{tr(`Katalog ofert · Odświeżono ${headerDate}`, `Angebotskatalog · Aktualisiert ${headerDate}`)}</span>
         </div>
         <h2 className="text-2xl sm:text-3xl font-black text-white leading-tight tracking-tight uppercase">
-          Rekomendacja <span className="text-[#DC143C]">Z Katalogu</span>
+          {tr('Rekomendacja', 'Empfehlung')} <span className="text-[#DC143C]">{tr('Z Katalogu', 'Aus dem Katalog')}</span>
         </h2>
         <p className="text-zinc-300 text-xs sm:text-sm font-normal max-w-md">
-          Oferta wybrana z aktualnego zestawienia partnerów na podstawie wpisanych parametrów symulacji.
+          {tr(
+            'Oferta wybrana z aktualnego zestawienia partnerów na podstawie wpisanych parametrów symulacji.',
+            'Angebot ausgewählt aus der aktuellen Partnerübersicht anhand der eingegebenen Simulationsparameter.'
+          )}
         </p>
       </div>
 
@@ -254,13 +274,13 @@ export function AiOfferRecommendations({
                 <ShieldCheck size={11} />
                 <span>
                   {isCampaignActive
-                    ? `Kampania aktywna · Stan z ${verifiedDate}`
-                    : `Wymaga sprawdzenia · Stan z ${verifiedDate}`}
+                    ? tr(`Kampania aktywna · Stan z ${verifiedDate}`, `Kampagne aktiv · Stand ${verifiedDate}`)
+                    : tr(`Wymaga sprawdzenia · Stan z ${verifiedDate}`, `Prüfung erforderlich · Stand ${verifiedDate}`)}
                 </span>
               </div>
 
               <div className="absolute -top-3.5 right-5 z-20 bg-zinc-800 text-zinc-100 text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-tight shadow-xl flex items-center gap-1 border border-white/15">
-                <span>{offer.comment || 'Oferta Partnerska'}</span>
+                <span>{offer.comment || tr('Oferta Partnerska', 'Partnerangebot')}</span>
               </div>
 
               {/* Główny kontener karty */}
@@ -273,10 +293,10 @@ export function AiOfferRecommendations({
                   <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs font-semibold">
                     <span className="flex items-center gap-1.5">
                       <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
-                      <span>Link zweryfikowany dzisiaj ({verifiedTime})</span>
+                      <span>{tr(`Link zweryfikowany dzisiaj (${verifiedTime})`, `Link heute verifiziert (${verifiedTime})`)}</span>
                     </span>
                     <span className="font-mono font-bold text-white tabular-nums">
-                      Baza: {daily?.catalogTotalOffers ?? '105+'} ofert
+                      {tr('Baza:', 'Basis:')} {daily?.catalogTotalOffers ?? '105+'} {tr('ofert', 'Angebote')}
                     </span>
                   </div>
 
@@ -288,7 +308,7 @@ export function AiOfferRecommendations({
                     <div className="inline-flex items-center justify-center gap-1.5 text-emerald-400 bg-emerald-500/10 px-3 py-0.5 rounded-full border border-emerald-500/20">
                       <ShieldCheck size={14} />
                       <span className="text-[10px] font-bold uppercase tracking-wider">
-                        Oficjalny Link Partnerski · Odświeżanie co 24h
+                        {tr('Oficjalny Link Partnerski · Odświeżanie co 24h', 'Offizieller Partnerlink · Aktualisierung alle 24h')}
                       </span>
                     </div>
                   </div>
@@ -296,7 +316,7 @@ export function AiOfferRecommendations({
                   {/* Rzetelny opis doboru */}
                   <div className="rounded-2xl p-4 bg-white/[0.04] border border-white/[0.08] relative overflow-hidden">
                     <div className="flex items-center gap-2 text-xs font-bold text-[#DC143C] uppercase tracking-wider mb-1.5">
-                      <span>Podstawa rekomendacji:</span>
+                      <span>{tr('Podstawa rekomendacji:', 'Grundlage der Empfehlung:')}</span>
                     </div>
                     <p className="text-zinc-200 text-xs sm:text-sm leading-relaxed">
                       {reasoning}
@@ -343,15 +363,15 @@ export function AiOfferRecommendations({
                   <div className="py-2 px-1 space-y-1.5 text-xs text-zinc-300">
                     <div className="flex items-center gap-2">
                       <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-                      <span>Złożenie zapytania online u partnera jest bezpłatne</span>
+                      <span>{tr('Złożenie zapytania online u partnera jest bezpłatne', 'Die Online-Anfrage beim Partner ist kostenlos')}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-                      <span>Ostateczne warunki i decyzja zależą od oceny zdolności w banku</span>
+                      <span>{tr('Ostateczne warunki i decyzja zależą od oceny zdolności w banku', 'Endgültige Konditionen und Zusage hängen von der Bonitätsprüfung der Bank ab')}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-                      <span>Dane katalogu odświeżane i weryfikowane co 24 godziny</span>
+                      <span>{tr('Dane katalogu odświeżane i weryfikowane co 24 godziny', 'Katalogdaten werden alle 24 Stunden aktualisiert und geprüft')}</span>
                     </div>
                   </div>
 
@@ -360,7 +380,8 @@ export function AiOfferRecommendations({
                     <div className="flex items-center justify-center gap-2 mb-2 text-zinc-300 bg-white/[0.04] py-1.5 px-3 rounded-lg border border-white/[0.08] text-[11px] font-medium">
                       <RefreshCw size={12} className="text-emerald-400" />
                       <span>
-                        Odświeżanie co 24h · Ostatnia weryfikacja: <strong>{verifiedDate} ({verifiedTime})</strong>
+                        {tr('Odświeżanie co 24h · Ostatnia weryfikacja:', 'Aktualisierung alle 24h · Letzte Prüfung:')}{' '}
+                        <strong>{verifiedDate} ({verifiedTime})</strong>
                       </span>
                     </div>
 
@@ -379,7 +400,9 @@ export function AiOfferRecommendations({
                         <ArrowRight size={20} className="group-hover/btn:translate-x-1.5 transition-transform" />
                       </span>
                       <span className="relative z-10 text-[10px] text-white/90 font-normal normal-case tracking-normal mt-0.5">
-                        {params.isMortgage ? 'Przekierowanie do oficjalnego wniosku banku' : 'Bezpieczne przekierowanie do oferty partnera'}
+                        {params.isMortgage
+                          ? tr('Przekierowanie do oficjalnego wniosku banku', 'Weiterleitung zum offiziellen Bankantrag')
+                          : tr('Bezpieczne przekierowanie do oferty partnera', 'Sichere Weiterleitung zum Partnerangebot')}
                       </span>
                       <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/25 to-transparent -translate-x-full group-hover/btn:animate-[shimmer_1.5s_infinite]"></div>
                     </a>
@@ -390,22 +413,22 @@ export function AiOfferRecommendations({
                     <p className="text-[11px] text-zinc-400 tabular-nums">
                       {daily && daily.offerClicksToday > 0 ? (
                         <>
-                          Przekierowania do tej oferty dziś:{' '}
+                          {tr('Przekierowania do tej oferty dziś:', 'Weiterleitungen zu diesem Angebot heute:')}{' '}
                           <strong className="text-white">{daily.offerClicksToday}</strong>
                         </>
                       ) : daily && daily.totalClicksToday > 0 ? (
                         <>
-                          Przekierowania z portalu dziś:{' '}
+                          {tr('Przekierowania z portalu dziś:', 'Portal-Weiterleitungen heute:')}{' '}
                           <strong className="text-white">{daily.totalClicksToday}</strong>
                         </>
                       ) : (
-                        <span>Bezpośrednie przekierowanie szyfrowane do partnera</span>
+                        <span>{tr('Bezpośrednie przekierowanie szyfrowane do partnera', 'Direkte verschlüsselte Weiterleitung zum Partner')}</span>
                       )}
                     </p>
 
                     <div className="inline-flex items-center gap-1.5 text-[10px] text-zinc-400">
                       <Lock size={12} className="text-emerald-400" />
-                      <span>Szyfrowanie SSL 256-bit</span>
+                      <span>{tr('Szyfrowanie SSL 256-bit', '256-Bit-SSL-Verschlüsselung')}</span>
                     </div>
                   </div>
                 </div>

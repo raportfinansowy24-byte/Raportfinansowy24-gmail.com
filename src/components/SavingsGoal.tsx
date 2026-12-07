@@ -3,15 +3,18 @@ import { useNavigate } from 'react-router-dom';
 import { AiOfferRecommendations } from './AiOfferRecommendations';
 import { Offer } from '../services/aiOfferService';
 import { fetchOffersFromApi } from '../services/apiClient';
-import { Zap, TrendingUp, FileText, ArrowLeft } from 'lucide-react';
+import { Zap, TrendingUp, FileText, ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { motion, useMotionValue, useTransform, animate } from 'motion/react';
 import * as d3 from 'd3';
 import { FinancialReportModal } from './FinancialReportModal';
 import { useViewMode } from '../context/ViewModeContext';
+import { recordCalculationVisit } from '../lib/userSessionState';
+import { useLanguage } from '../context/LanguageContext';
 
 function AnimatedNumber({ value }: { value: number }) {
+  const { locale } = useLanguage();
   const count = useMotionValue(0);
-  const rounded = useTransform(count, (latest) => Math.round(latest).toLocaleString('pl-PL'));
+  const rounded = useTransform(count, (latest) => Math.round(latest).toLocaleString(locale));
 
   useEffect(() => {
     const controls = animate(count, value, { duration: 1, ease: 'easeOut' });
@@ -30,6 +33,7 @@ interface SavingsChartProps {
 }
 
 const SavingsChart: React.FC<SavingsChartProps> = ({ currentSavings, monthlyContribution, years, rateOfReturn, targetAmount }) => {
+  const { tr } = useLanguage();
   const data = useMemo(() => {
     const points = [];
     const r = rateOfReturn / 100 / 12;
@@ -79,7 +83,9 @@ const SavingsChart: React.FC<SavingsChartProps> = ({ currentSavings, monthlyCont
       animate={{ opacity: 1, y: 0 }}
       className="w-full bg-black/40 border border-[#DC143C]/20 rounded-3xl p-5 mb-6 overflow-hidden"
     >
-      <h3 className="text-white/80 text-[10px] font-bold uppercase tracking-[0.2em] mb-4 pl-4 text-center">Symulacja Wzrostu Kapitału</h3>
+      <h3 className="text-white/80 text-[10px] font-bold uppercase tracking-[0.2em] mb-4 pl-4 text-center">
+        {tr('Symulacja Wzrostu Kapitału', 'Kapitalwachstums-Simulation')}
+      </h3>
       <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto drop-shadow-xl" preserveAspectRatio="xMidYMid meet">
         <defs>
           <linearGradient id="chart-gradient" x1="0" y1="0" x2="0" y2="1">
@@ -132,7 +138,7 @@ const SavingsChart: React.FC<SavingsChartProps> = ({ currentSavings, monthlyCont
                 <g key={`x-${i}`} transform={`translate(${xScale(tick)}, 0)`}>
                   <line y1={0} y2={5} stroke="rgba(255,255,255,0.2)" />
                   <text y={18} fill="rgba(255,255,255,0.6)" fontSize="9" textAnchor="middle" className="font-mono uppercase tracking-widest">
-                    {tick / 12} {tick / 12 === 1 ? 'rok' : 'lat'}
+                    {tick / 12} {tick / 12 === 1 ? tr('rok', 'Jahr') : tr('lat', 'Jahre')}
                   </text>
                 </g>
               );
@@ -144,23 +150,21 @@ const SavingsChart: React.FC<SavingsChartProps> = ({ currentSavings, monthlyCont
       <div className="flex items-center justify-center gap-6 mt-2">
         <div className="flex items-center gap-2">
           <div className="w-3 h-0.5 bg-[#DC143C]"></div>
-          <span className="text-[9px] text-white/50 uppercase tracking-widest">Kapitał</span>
+          <span className="text-[9px] text-white/50 uppercase tracking-widest">{tr('Kapitał', 'Kapital')}</span>
         </div>
         <div className="flex items-center gap-2">
           <div className="w-3 h-0.5 bg-white/40 border-t border-dashed"></div>
-          <span className="text-[9px] text-white/50 uppercase tracking-widest">Cel</span>
+          <span className="text-[9px] text-white/50 uppercase tracking-widest">{tr('Cel', 'Ziel')}</span>
         </div>
       </div>
     </motion.div>
   );
 };
 
-import { CheckCircle2 } from 'lucide-react';
-import { recordCalculationVisit } from '../lib/userSessionState';
-
 export function SavingsGoal() {
   const navigate = useNavigate();
   const { isBrowserMode } = useViewMode();
+  const { language, tr, locale } = useLanguage();
 
   const savedSavings = useMemo(() => {
     try {
@@ -196,7 +200,6 @@ export function SavingsGoal() {
   
   const [offers, setOffers] = useState<Offer[]>([]);
   const [isLoadingOffers, setIsLoadingOffers] = useState(false);
-  const [selectedCategory, setSelectedCategory] = useState<'all' | 'account' | 'investments' | null>(null);
 
   const handleResetSavingsDefaults = () => {
     setTargetAmount(50000);
@@ -221,18 +224,18 @@ export function SavingsGoal() {
       }));
       recordCalculationVisit({
         route: '/savings',
-        title: 'Plan Oszczędnościowy',
-        badge: 'Oszczędności',
-        summary: `Cel: ${targetAmount.toLocaleString('pl-PL')} zł • ${years} lat • zwrot ${rateOfReturn}%`,
+        title: tr('Plan Oszczędnościowy', 'Sparplan'),
+        badge: tr('Oszczędności', 'Sparen'),
+        summary: `${tr('Cel', 'Ziel')}: ${targetAmount.toLocaleString(locale)} zł • ${years} ${tr('lat', 'Jahre')} • ${tr('zwrot', 'Rendite')} ${rateOfReturn}%`,
         updatedAt: Date.now()
       });
     } catch {}
-  }, [targetAmount, currentSavings, years, rateOfReturn]);
+  }, [targetAmount, currentSavings, years, rateOfReturn, language, locale]);
 
-  const targetError = targetAmount <= 0 ? 'Kwota musi być większa od 0' : '';
-  const currentError = currentSavings < 0 ? 'Kwota nie może być ujemna' : '';
-  const yearsError = years <= 0 ? 'Okres musi być większy od 0' : '';
-  const rateError = rateOfReturn < 0 ? 'Stopa zwrotu nie może być ujemna' : '';
+  const targetError = targetAmount <= 0 ? tr('Kwota musi być większa od 0', 'Betrag muss größer als 0 sein') : '';
+  const currentError = currentSavings < 0 ? tr('Kwota nie może być ujemna', 'Betrag darf nicht negativ sein') : '';
+  const yearsError = years <= 0 ? tr('Okres musi być większy od 0', 'Laufzeit muss größer als 0 sein') : '';
+  const rateError = rateOfReturn < 0 ? tr('Stopa zwrotu nie może być ujemna', 'Rendite darf nicht negativ sein') : '';
 
   const isInputValid = !targetError && !currentError && !yearsError && !rateError;
 
@@ -263,26 +266,35 @@ export function SavingsGoal() {
   }, [targetAmount, currentSavings, years, rateOfReturn, isInputValid]);
 
   const generateTextReport = () => {
+    const isDe = language === 'de';
     let report = `=========================================\n`;
-    report += `  RAPORT FINANSOWY - PLAN OSZCZĘDNOŚCIOWY\n`;
+    report += isDe
+      ? `  FINANZBERICHT - SPAR- & VERMÖGENSPLAN\n`
+      : `  RAPORT FINANSOWY - PLAN OSZCZĘDNOŚCIOWY\n`;
     report += `=========================================\n`;
-    report += `Data wygenerowania: ${new Date().toLocaleDateString('pl-PL')} ${new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}\n\n`;
+    report += `${isDe ? 'Erstellt am' : 'Data wygenerowania'}: ${new Date().toLocaleDateString(locale)} ${new Date().toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}\n\n`;
 
-    report += `--- PARAMETRY PLANU OSZCZĘDZANIA ---\n`;
-    report += `• Cel finansowy (kwota docelowa): ${targetAmount.toLocaleString('pl-PL')} PLN\n`;
-    report += `• Startowe oszczędności: ${currentSavings.toLocaleString('pl-PL')} PLN\n`;
-    report += `• Horyzont czasowy: ${years} lat (${years * 12} miesięcy)\n`;
-    report += `• Szacowana roczna stopa zwrotu: ${rateOfReturn}%\n\n`;
+    report += isDe ? `--- PARAMETER DES SPARPLANS ---\n` : `--- PARAMETRY PLANU OSZCZĘDZANIA ---\n`;
+    report += `• ${isDe ? 'Sparziel (Zielbetrag)' : 'Cel finansowy (kwota docelowa)'}: ${targetAmount.toLocaleString(locale)} PLN\n`;
+    report += `• ${isDe ? 'Startkapital' : 'Startowe oszczędności'}: ${currentSavings.toLocaleString(locale)} PLN\n`;
+    report += `• ${isDe ? 'Zeithorizont' : 'Horyzont czasowy'}: ${years} ${isDe ? 'Jahre' : 'lat'} (${years * 12} ${isDe ? 'Monate' : 'miesięcy'})\n`;
+    report += `• ${isDe ? 'Geschätzte jährliche Rendite' : 'Szacowana roczna stopa zwrotu'}: ${rateOfReturn}%\n\n`;
 
-    report += `--- WYLICZENIA KAPITAŁOWE ---\n`;
-    report += `• Wymagana wpłata miesięczna: ${monthlyContribution.toFixed(2)} PLN/mc\n`;
-    report += `• Łączny wpłacony kapitał: ${totalInvested.toFixed(2)} PLN\n`;
-    report += `• Szacowany zysk z odsetek / inwestycji: ${interestEarned.toFixed(2)} PLN\n\n`;
+    report += isDe ? `--- KAPITALBERECHNUNG ---\n` : `--- WYLICZENIA KAPITAŁOWE ---\n`;
+    report += `• ${isDe ? 'Erforderliche monatliche Sparrate' : 'Wymagana wpłata miesięczna'}: ${monthlyContribution.toFixed(2)} PLN/${isDe ? 'Mon.' : 'mc'}\n`;
+    report += `• ${isDe ? 'Gesamteinzahlung (Eigenkapital)' : 'Łączny wpłacony kapitał'}: ${totalInvested.toFixed(2)} PLN\n`;
+    report += `• ${isDe ? 'Geschätzter Zins- / Anlagegewinn' : 'Szacowany zysk z odsetek / inwestycji'}: ${interestEarned.toFixed(2)} PLN\n\n`;
 
-    report += `--- KOLEJNE KROKI ---\n`;
-    report += `1. Skonfiguruj automatyczne zlecenie stałe na dzień wypłaty.\n`;
-    report += `2. Rozważ rozdzielenie środków między konto oszczędnościowe a fundusze/obligacje.\n`;
-    report += `3. Skonsultuj z AI najlepsze lokaty lub konta oszczędnościowe dla Twojego kapitału.\n`;
+    report += isDe ? `--- NÄCHSTE SCHRITTE ---\n` : `--- KOLEJNE KROKI ---\n`;
+    report += isDe
+      ? `1. Richten Sie am Gehaltstag einen automatischen Dauerauftrag ein.\n`
+      : `1. Skonfiguruj automatyczne zlecenie stałe na dzień wypłaty.\n`;
+    report += isDe
+      ? `2. Teilen Sie das Kapital auf Tagesgeld-/Sparkonten und Festgeld auf.\n`
+      : `2. Rozważ rozdzielenie środków między konto oszczędnościowe a fundusze/obligacje.\n`;
+    report += isDe
+      ? `3. Prüfen Sie die passenden Festgeld- und Sparkonten für Ihren Anlagebetrag.\n`
+      : `3. Skonsultuj z AI najlepsze lokaty lub konta oszczędnościowe dla Twojego kapitału.\n`;
     report += `=========================================\n`;
 
     return report;
@@ -290,7 +302,6 @@ export function SavingsGoal() {
 
   const fetchOffers = async (type: 'all' | 'account' | 'investments') => {
     setIsLoadingOffers(true);
-    setSelectedCategory(type);
     setOffers([]);
     
     try {
@@ -317,10 +328,10 @@ export function SavingsGoal() {
         <button
           onClick={() => navigate('/loan')}
           className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold transition-all group cursor-pointer"
-          title="Wróć do kalkulatora kredytów"
+          title={tr('Wróć do kalkulatora kredytów', 'Zurück zum Kreditrechner')}
         >
           <ArrowLeft size={14} className="text-[#DC143C] group-hover:-translate-x-1 transition-transform" />
-          <span>Wstecz / Kredyty</span>
+          <span>{tr('Wstecz / Kredyty', 'Zurück / Kredite')}</span>
         </button>
       </div>
 
@@ -332,10 +343,15 @@ export function SavingsGoal() {
         </div>
         <h1 className="flex flex-col gap-1.5 mb-3 tracking-tight">
           <span className="text-2xl sm:text-3xl font-light text-white/90 uppercase tracking-[0.15em] leading-none">FINANCIAL FREEDOM</span>
-          <span className="text-xs sm:text-sm font-medium text-[#DC143C] tracking-widest uppercase leading-none">Zbuduj swój kapitał</span>
+          <span className="text-xs sm:text-sm font-medium text-[#DC143C] tracking-widest uppercase leading-none">
+            {tr('Zbuduj swój kapitał', 'Bauen Sie Ihr Kapital auf')}
+          </span>
         </h1>
         <p className="text-white/40 text-xs sm:text-sm max-w-[320px] mx-auto leading-tight mt-2 font-light mb-6">
-          Oblicz, ile musisz odkładać, aby osiągnąć swój cel finansowy.
+          {tr(
+            'Oblicz, ile musisz odkładać, aby osiągnąć swój cel finansowy.',
+            'Berechnen Sie, wie viel Sie monatlich sparen müssen, um Ihr Finanzziel zu erreichen.'
+          )}
         </p>
       </div>
 
@@ -348,7 +364,10 @@ export function SavingsGoal() {
                 <div className="flex items-center gap-2">
                   <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
                   <span className="font-medium text-[11px]">
-                    Przywrócono Twoje ostatnie parametry celu oszczędnościowego
+                    {tr(
+                      'Przywrócono Twoje ostatnie parametry celu oszczędnościowego',
+                      'Ihre letzten Sparziel-Parameter wurden wiederhergestellt'
+                    )}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
@@ -356,7 +375,7 @@ export function SavingsGoal() {
                     onClick={handleResetSavingsDefaults}
                     className="text-[11px] font-bold text-zinc-300 hover:text-white underline cursor-pointer"
                   >
-                    Domyślne
+                    {tr('Domyślne', 'Standard')}
                   </button>
                   <button
                     onClick={() => setShowRestoredNotice(false)}
@@ -370,13 +389,15 @@ export function SavingsGoal() {
 
             <div className="bg-[#121216] p-5 sm:p-6 rounded-2xl border border-white/[0.08] shadow-xl space-y-4">
               <h3 className="text-xs font-bold text-white uppercase tracking-widest flex items-center gap-2 border-b border-white/5 pb-2">
-                <span className="w-2 h-2 rounded-full bg-[#DC143C]"></span> Parametry Oszczędzania
+                <span className="w-2 h-2 rounded-full bg-[#DC143C]"></span> {tr('Parametry Oszczędzania', 'Spar-Parameter')}
               </h3>
               <div className="space-y-1.5 text-left">
-                <label className="text-[10px] font-medium text-white/50 uppercase tracking-widest">Kwota docelowa (PLN)</label>
+                <label className="text-[10px] font-medium text-white/50 uppercase tracking-widest">
+                  {tr('Kwota docelowa (PLN)', 'Zielbetrag (PLN)')}
+                </label>
                 <input 
                   type="number" 
-                  placeholder="np. 50000"
+                  placeholder={tr('np. 50000', 'z. B. 50000')}
                   value={targetAmount} 
                   onChange={(e) => setTargetAmount(Number(e.target.value))}
                   className={`w-full bg-white/5 border rounded-xl px-3 py-2.5 text-white text-sm focus:ring-2 focus:ring-[#DC143C] focus:border-transparent outline-none transition-all ${targetError ? 'border-[#DC143C]' : 'border-white/10'}`}
@@ -385,10 +406,12 @@ export function SavingsGoal() {
               </div>
 
               <div className="space-y-1.5 text-left">
-                <label className="text-[10px] font-medium text-white/50 uppercase tracking-widest">Obecne oszczędności (PLN)</label>
+                <label className="text-[10px] font-medium text-white/50 uppercase tracking-widest">
+                  {tr('Obecne oszczędności (PLN)', 'Aktuelle Ersparnisse (PLN)')}
+                </label>
                 <input 
                   type="number" 
-                  placeholder="np. 5000"
+                  placeholder={tr('np. 5000', 'z. B. 5000')}
                   value={currentSavings} 
                   onChange={(e) => setCurrentSavings(Number(e.target.value))}
                   className={`w-full bg-white/5 border rounded-xl px-3 py-2.5 text-white text-sm focus:ring-2 focus:ring-[#DC143C] focus:border-transparent outline-none transition-all ${currentError ? 'border-[#DC143C]' : 'border-white/10'}`}
@@ -398,10 +421,12 @@ export function SavingsGoal() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5 text-left">
-                  <label className="text-[10px] font-medium text-white/50 uppercase tracking-widest">Okres (lata)</label>
+                  <label className="text-[10px] font-medium text-white/50 uppercase tracking-widest">
+                    {tr('Okres (lata)', 'Laufzeit (Jahre)')}
+                  </label>
                   <input 
                     type="number" 
-                    placeholder="np. 5"
+                    placeholder={tr('np. 5', 'z. B. 5')}
                     value={years} 
                     onChange={(e) => setYears(Number(e.target.value))}
                     className={`w-full bg-white/5 border rounded-xl px-3 py-2.5 text-white text-sm focus:ring-2 focus:ring-[#DC143C] focus:border-transparent outline-none transition-all ${yearsError ? 'border-[#DC143C]' : 'border-white/10'}`}
@@ -410,10 +435,12 @@ export function SavingsGoal() {
                 </div>
 
                 <div className="space-y-1.5 text-left">
-                  <label className="text-[10px] font-medium text-white/50 uppercase tracking-widest">Zysk (%)</label>
+                  <label className="text-[10px] font-medium text-white/50 uppercase tracking-widest">
+                    {tr('Zysk (%)', 'Rendite (%)')}
+                  </label>
                   <input 
                     type="number" 
-                    placeholder="np. 5"
+                    placeholder={tr('np. 5', 'z. B. 5')}
                     value={rateOfReturn} 
                     onChange={(e) => setRateOfReturn(Number(e.target.value))}
                     className={`w-full bg-white/5 border rounded-xl px-3 py-2.5 text-white text-sm focus:ring-2 focus:ring-[#DC143C] focus:border-transparent outline-none transition-all ${rateError ? 'border-[#DC143C]' : 'border-white/10'}`}
@@ -425,14 +452,16 @@ export function SavingsGoal() {
 
             <div className="bg-[#DC143C]/10 rounded-3xl p-5 sm:p-6 border border-[#DC143C]/20 flex flex-col items-center gap-4">
               <div className="text-center w-full">
-                <p className="text-[#DC143C] text-[10px] uppercase font-black tracking-[0.2em] mb-2">Twoja miesięczna wpłata powinna wynosić:</p>
+                <p className="text-[#DC143C] text-[10px] uppercase font-black tracking-[0.2em] mb-2">
+                  {tr('Twoja miesięczna wpłata powinna wynosić:', 'Ihre monatliche Sparrate sollte betragen:')}
+                </p>
                 {isInputValid ? (
                   <p className="text-3xl sm:text-4xl font-black text-white tracking-tighter">
-                    {monthlyContribution.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-lg text-white/40">PLN</span>
+                    {monthlyContribution.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-lg text-white/40">PLN</span>
                   </p>
                 ) : (
                   <p className="text-sm font-medium text-[#DC143C] tracking-tight py-2">
-                    Wprowadź poprawne dane
+                    {tr('Wprowadź poprawne dane', 'Bitte gültige Daten eingeben')}
                   </p>
                 )}
               </div>
@@ -446,7 +475,7 @@ export function SavingsGoal() {
                   {isLoadingOffers ? (
                     <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                   ) : (
-                    <><Zap size={18} /> Dopasuj Ofertę</>
+                    <><Zap size={18} /> {tr('Dopasuj Ofertę', 'Angebot finden')}</>
                   )}
                 </motion.button>
                 {isInputValid && (
@@ -454,7 +483,7 @@ export function SavingsGoal() {
                     onClick={() => setShowReportModal(true)}
                     className="flex items-center justify-center gap-2 bg-white/5 hover:bg-white/10 text-white border border-white/10 px-4 py-3.5 rounded-2xl font-bold uppercase tracking-widest text-xs transition-all active:scale-95"
                   >
-                    <FileText size={16} className="text-[#DC143C]" /> Raport Tekstowy
+                    <FileText size={16} className="text-[#DC143C]" /> {tr('Raport Tekstowy', 'Textbericht')}
                   </motion.button>
                 )}
               </div>
@@ -465,14 +494,14 @@ export function SavingsGoal() {
           <div className={isBrowserMode ? "lg:col-span-7 space-y-5" : "space-y-4"}>
             <div className="grid grid-cols-2 sm:grid-cols-2 gap-3">
               <div className="p-4 bg-[#111111] rounded-2xl border border-white/5 flex flex-col justify-center items-center text-center">
-                <p className="text-white/50 text-[10px] uppercase tracking-widest mb-1">Wpłacony kapitał</p>
+                <p className="text-white/50 text-[10px] uppercase tracking-widest mb-1">{tr('Wpłacony kapitał', 'Eingezahltes Kapital')}</p>
                 <p className="text-base sm:text-lg font-bold text-white flex items-center justify-center gap-1">
                   <TrendingUp className="w-3.5 h-3.5 text-green-500" />
                   {isInputValid ? <AnimatedNumber value={totalInvested} /> : '-'} PLN
                 </p>
               </div>
               <div className="p-4 bg-[#111111] rounded-2xl border border-white/5 flex flex-col justify-center items-center text-center">
-                <p className="text-white/50 text-[10px] uppercase tracking-widest mb-1">Zysk z odsetek</p>
+                <p className="text-white/50 text-[10px] uppercase tracking-widest mb-1">{tr('Zysk z odsetek', 'Zinsgewinn')}</p>
                 <p className="text-base sm:text-lg font-bold text-[#DC143C] flex items-center justify-center gap-1">
                   <TrendingUp className="w-3.5 h-3.5" />
                   {isInputValid ? <AnimatedNumber value={interestEarned} /> : '-'} PLN
@@ -495,14 +524,14 @@ export function SavingsGoal() {
         {isLoadingOffers && (
           <div className="flex flex-col items-center justify-center py-8">
             <div className="w-8 h-8 border-2 border-[#DC143C] border-t-transparent rounded-full animate-spin mb-4"></div>
-            <p className="text-white/50 text-xs uppercase tracking-widest">Szukam najlepszych ofert...</p>
+            <p className="text-white/50 text-xs uppercase tracking-widest">{tr('Szukam najlepszych ofert...', 'Suche nach den besten Angeboten...')}</p>
           </div>
         )}
 
         {!isLoadingOffers && offers.length > 0 && (
           <div className="w-full pb-8">
             <h3 className="text-sm font-bold text-white uppercase tracking-widest text-center mb-4">
-              Najlepsze oferty dla Ciebie
+              {tr('Najlepsze oferty dla Ciebie', 'Die besten Angebote für Sie')}
             </h3>
             <AiOfferRecommendations offers={offers} />
           </div>
@@ -510,20 +539,23 @@ export function SavingsGoal() {
 
         <div className="text-center mt-auto pb-4">
           <p className="text-white/30 text-[10px] font-light italic uppercase tracking-widest">
-            "Oszczędzanie to inwestowanie w swoją przyszłość."
+            {tr('"Oszczędzanie to inwestowanie w swoją przyszłość."', '„Sparen bedeutet in die eigene Zukunft zu investieren.“')}
           </p>
         </div>
 
         {/* Informacja prawna / Nota o charakterze orientacyjnym */}
         <div className="w-full p-4 rounded-xl bg-white/[0.02] border border-white/5 text-[11px] text-zinc-500 leading-relaxed text-center sm:text-left mb-4">
-          * Symulacja planu oszczędzania i zysków z lokat/kont ma charakter czysto modelowy. Rzeczywisty wynik oszczędzania zależy od aktualnych tabel oprocentowania banków, podatku od zysków kapitałowych (podatek Belki) oraz inflacji. Wyliczenia nie stanowią oferty w rozumieniu art. 66 Kodeksu Cywilnego.
+          {tr(
+            '* Symulacja planu oszczędzania i zysków z lokat/kont ma charakter czysto modelowy. Rzeczywisty wynik oszczędzania zależy od aktualnych tabel oprocentowania banków, podatku od zysków kapitałowych (podatek Belki) oraz inflacji. Wyliczenia nie stanowią oferty w rozumieniu art. 66 Kodeksu Cywilnego.',
+            '* Die Simulation des Sparplans und der Erträge dient ausschließlich als Modellrechnung. Das tatsächliche Ergebnis hängt von den aktuellen Zinssätzen der Banken, der Kapitalertragsteuer (Belka-Steuer) und der Inflation ab. Diese Berechnung stellt kein verbindliches Angebot dar.'
+          )}
         </div>
       </div>
 
       <FinancialReportModal
         isOpen={showReportModal}
         onClose={() => setShowReportModal(false)}
-        title="Raport Planu Oszczędnościowego"
+        title={tr('Raport Planu Oszczędnościowego', 'Sparplan-Bericht')}
         reportText={generateTextReport()}
       />
     </div>

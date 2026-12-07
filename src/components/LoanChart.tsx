@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import * as d3 from 'd3';
+import { useLanguage } from '../context/LanguageContext';
 
 export interface ScheduleItem {
   month: number;
@@ -15,6 +16,7 @@ interface LoanChartProps {
 
 export function LoanChart({ data }: LoanChartProps) {
   const chartContainer = useRef<HTMLDivElement>(null);
+  const { language, tr } = useLanguage();
 
   useEffect(() => {
     if (!data || data.length === 0 || !chartContainer.current) return;
@@ -75,11 +77,11 @@ export function LoanChart({ data }: LoanChartProps) {
       .attr('transform', `translate(${width - 100}, 0)`);
 
     legend.append('rect').attr('width', 10).attr('height', 10).attr('fill', colors[0]);
-    legend.append('text').attr('x', 15).attr('y', 10).text('Kapitał').attr('fill', 'rgba(255, 255, 255, 0.5)').attr('font-size', '10px');
+    legend.append('text').attr('x', 15).attr('y', 10).text(tr('Kapitał', 'Kapital')).attr('fill', 'rgba(255, 255, 255, 0.5)').attr('font-size', '10px');
 
     legend.append('rect').attr('width', 10).attr('height', 10).attr('y', 15).attr('fill', colors[1]);
-    legend.append('text').attr('x', 15).attr('y', 25).text('Odsetki').attr('fill', 'rgba(255, 255, 255, 0.5)').attr('font-size', '10px');
-  }, [data]);
+    legend.append('text').attr('x', 15).attr('y', 25).text(tr('Odsetki', 'Zinsen')).attr('fill', 'rgba(255, 255, 255, 0.5)').attr('font-size', '10px');
+  }, [data, language]);
 
   return (
     <div ref={chartContainer} className="w-full h-64 bg-white/5 border border-white/10 rounded-xl overflow-hidden"></div>

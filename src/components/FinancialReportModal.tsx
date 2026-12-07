@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, Copy, Check, Bot, Download, FileText, Sparkles } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ReportFeedbackSurvey } from './ReportFeedbackSurvey';
+import { useLanguage } from '../context/LanguageContext';
 
 interface FinancialReportModalProps {
   isOpen: boolean;
@@ -13,10 +14,12 @@ interface FinancialReportModalProps {
 export function FinancialReportModal({
   isOpen,
   onClose,
-  title = "Raport Finansowy",
+  title,
   reportText,
 }: FinancialReportModalProps) {
+  const { tr } = useLanguage();
   const [copied, setCopied] = useState(false);
+  const resolvedTitle = title || tr('Raport Finansowy', 'Finanzbericht');
 
   const handleCopy = async () => {
     try {
@@ -30,7 +33,10 @@ export function FinancialReportModal({
 
   const handleSendToAi = () => {
     onClose();
-    const prompt = `Oto mój raport finansowy. Przeanalizuj go uważnie, wskaż mocne strony, ryzyka oraz przekaż praktyczne rekomendacje:\n\n${reportText}`;
+    const prompt = tr(
+      `Oto mój raport finansowy. Przeanalizuj go uważnie, wskaż mocne strony, ryzyka oraz przekaż praktyczne rekomendacje:\n\n${reportText}`,
+      `Hier ist mein Finanzbericht. Bitte analysieren Sie ihn sorgfältig, zeigen Sie Stärken sowie Risiken auf und geben Sie praxisnahe Empfehlungen:\n\n${reportText}`
+    );
     window.dispatchEvent(
       new CustomEvent('open_ai_chat', { detail: { prompt } })
     );
@@ -40,7 +46,7 @@ export function FinancialReportModal({
     const element = document.createElement('a');
     const file = new Blob([reportText], { type: 'text/plain;charset=utf-8' });
     element.href = URL.createObjectURL(file);
-    element.download = `raport_finansowy_${new Date().toISOString().slice(0, 10)}.txt`;
+    element.download = `${tr('raport_finansowy', 'finanzbericht')}_${new Date().toISOString().slice(0, 10)}.txt`;
     document.body.appendChild(element);
     element.click();
     document.body.removeChild(element);
@@ -64,9 +70,9 @@ export function FinancialReportModal({
                 <FileText className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="font-bold text-sm sm:text-base tracking-tight">{title}</h3>
+                <h3 className="font-bold text-sm sm:text-base tracking-tight">{resolvedTitle}</h3>
                 <p className="text-[10px] text-white/40 uppercase tracking-widest font-semibold flex items-center gap-1">
-                  <Sparkles className="w-3 h-3 text-[#DC143C]" /> Podsumowanie Tekstowe
+                  <Sparkles className="w-3 h-3 text-[#DC143C]" /> {tr('Podsumowanie Tekstowe', 'Textzusammenfassung')}
                 </p>
               </div>
             </div>
@@ -87,7 +93,7 @@ export function FinancialReportModal({
             {/* Ankieta przydatności raportu */}
             <ReportFeedbackSurvey 
               reportType="financial_plan"
-              targetName={title}
+              targetName={resolvedTitle}
               className="mt-2"
             />
           </div>
@@ -101,12 +107,12 @@ export function FinancialReportModal({
               {copied ? (
                 <>
                   <Check className="w-4 h-4 text-green-400" />
-                  <span className="text-green-400">Skopiowano!</span>
+                  <span className="text-green-400">{tr('Skopiowano!', 'Kopiert!')}</span>
                 </>
               ) : (
                 <>
                   <Copy className="w-4 h-4 text-zinc-300" />
-                  <span>Kopiuj Raport</span>
+                  <span>{tr('Kopiuj Raport', 'Bericht kopieren')}</span>
                 </>
               )}
             </button>
@@ -116,12 +122,12 @@ export function FinancialReportModal({
               className="flex-1 flex items-center justify-center gap-2 py-3 px-3 bg-[#DC143C] hover:bg-[#FF0033] text-white font-bold text-xs rounded-xl shadow-[0_0_15px_rgba(220,20,60,0.3)] transition-all active:scale-95"
             >
               <Bot className="w-4 h-4" />
-              <span>Przeanalizuj z AI</span>
+              <span>{tr('Przeanalizuj z AI', 'Mit KI analysieren')}</span>
             </button>
 
             <button
               onClick={handleDownloadTxt}
-              title="Pobierz plik .txt"
+              title={tr('Pobierz plik .txt', '.txt-Datei herunterladen')}
               className="flex items-center justify-center p-3 bg-zinc-800 hover:bg-zinc-700 text-white/70 hover:text-white rounded-xl border border-white/10 transition-all active:scale-95"
             >
               <Download className="w-4 h-4" />

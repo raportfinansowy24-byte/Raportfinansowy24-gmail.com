@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
+import { useLanguage } from '../context/LanguageContext';
 
 interface AnimatedNumberProps {
   value: number;
@@ -17,6 +18,7 @@ export const AnimatedNumber: React.FC<AnimatedNumberProps> = ({
   suffix = '',
   prefix = ''
 }) => {
+  const { locale } = useLanguage();
   const [displayValue, setDisplayValue] = useState<number>(value);
   const [isUpdating, setIsUpdating] = useState<boolean>(false);
   const prevValueRef = useRef<number>(value);
@@ -64,7 +66,7 @@ export const AnimatedNumber: React.FC<AnimatedNumberProps> = ({
 
   const formatted = formatFn 
     ? formatFn(displayValue) 
-    : displayValue.toLocaleString('pl-PL');
+    : displayValue.toLocaleString(locale);
 
   return (
     <span 

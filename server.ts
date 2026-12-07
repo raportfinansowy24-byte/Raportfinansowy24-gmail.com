@@ -411,13 +411,13 @@ async function startServer() {
   // 7. Endpoint audytu AI i diagnostyki spółki (Gemini 3.8 Flash)
   app.post("/api/company/diagnostic", async (req, res) => {
     try {
-      const { company, financials } = req.body;
+      const { company, financials, lang } = req.body;
       if (!company || !financials) {
-        res.status(400).json({ error: "Brak danych spółki lub sprawozdania finansowego" });
+        res.status(400).json({ error: lang === "de" ? "Fehlende Unternehmens- oder Bilanzdaten" : "Brak danych spółki lub sprawozdania finansowego" });
         return;
       }
 
-      const diagnostic = await runGeminiCompanyDiagnostic(company, financials);
+      const diagnostic = await runGeminiCompanyDiagnostic(company, financials, lang === "de" ? "de" : "pl");
       res.json(diagnostic);
     } catch (error: any) {
       console.error("Błąd generowania audytu AI spółki:", error);
@@ -622,13 +622,16 @@ async function startServer() {
 
   app.post("/api/chat", async (req, res) => {
     try {
-      const { history, message } = req.body;
+      const { history, message, lang } = req.body;
+      const isDe = lang === "de";
       const { GoogleGenAI } = await import("@google/genai");
       const apiKey = process.env.GEMINI_API_KEY;
 
       if (!apiKey) {
         res.json({
-          text: "Witaj! Jestem Twoim doradcą finansowym AI w portalu RaportFinansowy24. Pomagam w analizie kredytów, kalkulacji rat, stóp procentowych oraz weryfikacji sytuacji finansowej firm. W przypadku braku połączenia z AI skorzystaj z naszych kalkulatorów.",
+          text: isDe
+            ? "Hallo! Ich bin Ihr KI-Finanzberater im Portal RaportFinansowy24. Ich helfe bei Kreditanalysen, Ratenberechnungen, Zinssätzen und der Finanzprüfung von Unternehmen. Ohne KI-Verbindung nutzen Sie gerne unsere Rechner."
+            : "Witaj! Jestem Twoim doradcą finansowym AI w portalu RaportFinansowy24. Pomagam w analizie kredytów, kalkulacji rat, stóp procentowych oraz weryfikacji sytuacji finansowej firm. W przypadku braku połączenia z AI skorzystaj z naszych kalkulatorów.",
           sources: [],
         });
         return;
@@ -643,7 +646,19 @@ async function startServer() {
         },
       });
 
-      const systemInstruction = `
+      const systemInstruction = isDe
+        ? `
+Du bist ein professioneller KI-Finanzberater des Portals RaportFinansowy24.
+Dein Ziel ist fundierte Hilfe bei Krediten, Darlehen, Umschuldungen, Hypotheken, Ersparnissen und Unternehmensfinanzanalysen (NIP/KRS).
+
+KRITISCHE REGELN FÜR FINANZDATEN:
+1. Erfinde oder rate niemals Zinssätze, WIBOR/WIRON-Werte, Bankprovisionen, effektive Jahreszinsen (RRSO) oder konkrete Angebotskonditionen.
+2. Wenn du Google Search nutzt, nenne ausschließlich verifizierte Fakten und beziehe dich auf aktuelle Quellen (z. B. NBP, KNF, offizielle Bankwebsites).
+3. Wenn keine bestätigte Quelle vorliegt oder Daten unklar sind, informiere den Nutzer offen: "Mir liegen dazu aktuell keine verifizierten Informationen vor. Bitte prüfen Sie die offizielle Gebührentabelle der Bank."
+4. Deine Antworten dienen ausschließlich zu Bildungs- und Informationszwecken und stellen keine verbindliche Finanzberatung oder ein Angebot dar.
+5. Antworte stets konkret, sachlich und auf Deutsch.
+      `
+        : `
 Jesteś profesjonalnym doradcą finansowym AI portalu RaportFinansowy24.
 Twoim celem jest rzetelna pomoc w sprawach kredytów, pożyczek, konsolidacji, hipoteki, oszczędności oraz weryfikacji sytuacji finansowej firm.
 
@@ -721,37 +736,66 @@ KRYTYCZNE ZASADY DANYCH FINANSOWYCH:
         res.json({ text: chatResponseText, sources });
       } else {
         res.json({
-          text: "Witaj w RaportFinansowy24! Jako Twój doradca finansowy polecam skorzystanie z naszych kalkulatorów rat i kosztów oraz audytu spółki po numerze NIP/KRS. Możesz również zapoznać się z naszymi materiałami edukacyjnymi.",
+          text: isDe
+            ? "Willkommen bei RaportFinansowy24! Als Ihr Finanzberater empfehle ich Ihnen unsere Raten- und Kostenrechner sowie die Unternehmensprüfung per NIP/KRS. Sie können sich auch in unseren Ratgebern informieren."
+            : "Witaj w RaportFinansowy24! Jako Twój doradca finansowy polecam skorzystanie z naszych kalkulatorów rat i kosztów oraz audytu spółki po numerze NIP/KRS. Możesz również zapoznać się z naszymi materiałami edukacyjnymi.",
           sources: [],
         });
       }
     } catch (error: any) {
       console.log("[ChatAPI] Zwrócono bezpieczny komunikat pomocniczy.");
-      res.json({ text: "Wystąpił chwilowy problem techniczny z połączeniem AI. Skorzystaj z kalkulatora na stronie lub spróbuj ponownie za chwilę.", sources: [] });
+      const isDe = req.body?.lang === "de";
+      res.json({
+        text: isDe
+          ? "Bei der KI-Verbindung ist ein vorübergehendes technisches Problem aufgetreten. Nutzen Sie gerne die Rechner auf der Seite oder versuchen Sie es in Kürze erneut."
+          : "Wystąpił chwilowy problem techniczny z połączeniem AI. Skorzystaj z kalkulatora na stronie lub spróbuj ponownie za chwilę.",
+        sources: [],
+      });
     }
   });
 
-  // Pamięć podręczna dla Pulsu Rynku (NBP/WIBOR) - minimalizacja odpytywań i ochrona przed 429
-  let marketPulseCache = {
-    summary: "Aktualna stopa referencyjna NBP wynosi 5,75%, a stawka WIBOR 3M kształtuje się w okolicach 5,85%. Warunki cenowe kredytów gotówkowych i hipotecznych pozostają stabilne.",
-    sources: [{ title: "Narodowy Bank Polski - Stopy Procentowe", uri: "https://nbp.pl" }],
-    timestamp: new Date().toISOString(),
-    expiresAt: Date.now() + 1000 * 60 * 60 * 2, // 2 godziny
+  // Pamięć podręczna dla Pulsu Rynku (NBP/WIBOR) per język - minimalizacja odpytywań i ochrona przed 429
+  const marketPulseCache: Record<
+    "pl" | "de",
+    {
+      summary: string;
+      sources: Array<{ title: string; uri: string }>;
+      timestamp: string;
+      expiresAt: number;
+    }
+  > = {
+    pl: {
+      summary:
+        "Aktualna stopa referencyjna NBP wynosi 5,75%, a stawka WIBOR 3M kształtuje się w okolicach 5,85%. Warunki cenowe kredytów gotówkowych i hipotecznych pozostają stabilne.",
+      sources: [{ title: "Narodowy Bank Polski - Stopy Procentowe", uri: "https://nbp.pl" }],
+      timestamp: new Date().toISOString(),
+      expiresAt: Date.now() + 1000 * 60 * 60 * 2,
+    },
+    de: {
+      summary:
+        "Der aktuelle Leitzins der Polnischen Nationalbank (NBP) liegt bei 5,75 %, der WIBOR 3M bewegt sich bei rund 5,85 %. Die Konditionen für Raten- und Hypothekenkredite bleiben stabil.",
+      sources: [{ title: "Polnische Nationalbank (NBP) - Zinssätze", uri: "https://nbp.pl" }],
+      timestamp: new Date().toISOString(),
+      expiresAt: Date.now() + 1000 * 60 * 60 * 2,
+    },
   };
 
   // 4b. Endpoint aktualnych stóp i wskaźników rynkowych z Google Search Grounding (gemini-3.5-flash)
   app.get("/api/market-pulse", async (req, res) => {
+    const lang: "pl" | "de" = req.query.lang === "de" ? "de" : "pl";
+    const cached = marketPulseCache[lang];
+
     // 1. Sprawdzamy czy mamy ważny cache
-    if (marketPulseCache && Date.now() < marketPulseCache.expiresAt) {
-      res.json({ summary: marketPulseCache.summary, sources: marketPulseCache.sources, timestamp: marketPulseCache.timestamp });
+    if (cached && Date.now() < cached.expiresAt) {
+      res.json({ summary: cached.summary, sources: cached.sources, timestamp: cached.timestamp });
       return;
     }
 
     try {
       const apiKey = process.env.GEMINI_API_KEY;
       if (!apiKey) {
-        marketPulseCache.expiresAt = Date.now() + 1000 * 60 * 60;
-        res.json({ summary: marketPulseCache.summary, sources: marketPulseCache.sources, timestamp: marketPulseCache.timestamp });
+        cached.expiresAt = Date.now() + 1000 * 60 * 60;
+        res.json({ summary: cached.summary, sources: cached.sources, timestamp: cached.timestamp });
         return;
       }
 
@@ -760,34 +804,67 @@ KRYTYCZNE ZASADY DANYCH FINANSOWYCH:
 
       const response = await ai.models.generateContent({
         model: "gemini-3.5-flash",
-        contents: "Podaj aktualną stopę referencyjną NBP oraz stawkę WIBOR 3M w Polsce w 1-2 krótkich zdaniach podsumowania dla kredytobiorców.",
+        contents:
+          lang === "de"
+            ? "Nenne den aktuellen NBP-Referenzzinssatz und den WIBOR-3M-Satz in Polen in 1–2 kurzen Sätzen auf Deutsch als kompakte Übersicht für Kreditnehmer."
+            : "Podaj aktualną stopę referencyjną NBP oraz stawkę WIBOR 3M w Polsce w 1-2 krótkich zdaniach podsumowania dla kredytobiorców.",
         config: { tools: [{ googleSearch: {} }] },
       });
 
       const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks;
       const sources = (chunks || []).map((c: any) => c.web).filter((w: any) => w && w.uri && w.title);
 
-      const summary = response.text || marketPulseCache.summary;
-      const finalSources = sources.length > 0 ? sources.slice(0, 3) : marketPulseCache.sources;
+      const summary = response.text || cached.summary;
+      const finalSources = sources.length > 0 ? sources.slice(0, 3) : cached.sources;
 
-      marketPulseCache = { summary, sources: finalSources, timestamp: new Date().toISOString(), expiresAt: Date.now() + 1000 * 60 * 60 * 2 };
+      marketPulseCache[lang] = {
+        summary,
+        sources: finalSources,
+        timestamp: new Date().toISOString(),
+        expiresAt: Date.now() + 1000 * 60 * 60,
+      };
 
-      res.json({ summary: marketPulseCache.summary, sources: marketPulseCache.sources, timestamp: marketPulseCache.timestamp });
+      res.json({
+        summary: marketPulseCache[lang].summary,
+        sources: marketPulseCache[lang].sources,
+        timestamp: marketPulseCache[lang].timestamp,
+      });
     } catch (e: any) {
       const statusCode = e?.status || e?.statusCode || 429;
       console.log(`[MarketPulse] Informacja: aktywowano zweryfikowany bufor danych NBP (status: ${statusCode}).`);
-      marketPulseCache.expiresAt = Date.now() + 1000 * 60 * 60; // 1 godzina bufora ochronnego
-      res.json({ summary: marketPulseCache.summary, sources: marketPulseCache.sources, timestamp: marketPulseCache.timestamp });
+      cached.expiresAt = Date.now() + 1000 * 60 * 60; // 1 godzina bufora ochronnego
+      res.json({ summary: cached.summary, sources: cached.sources, timestamp: cached.timestamp });
     }
   });
 
   app.post("/api/ai-offers", async (req, res) => {
-    const { quizData, availableOffers } = req.body;
+    const { quizData, availableOffers, lang } = req.body;
+    const isDe = lang === "de";
     try {
       const { GoogleGenAI, Type } = await import("@google/genai");
       const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY!, httpOptions: { headers: { "User-Agent": "aistudio-build" } } });
 
-      const prompt = `...`;
+      const compactOffers = Array.isArray(availableOffers)
+        ? availableOffers.slice(0, 12).map((o: any) => ({
+            id: o.id,
+            name: o.name,
+            category: o.category,
+            comment: o.comment,
+            params: o.params,
+          }))
+        : [];
+
+      const prompt = isDe
+        ? `Wähle genau ein am besten passendes Finanzprodukt (recommendedOfferId) aus der folgenden Angebotsliste anhand des Nutzerprofils.
+Nutzerprofil: ${JSON.stringify(quizData || {})}
+Verfügbare Angebote: ${JSON.stringify(compactOffers)}
+
+Antworte ausschließlich im JSON-Format und schreibe reasoning, rrso, maxAmount und decisionTime auf Deutsch, präzise und realistisch anhand der Angebotsdaten.`
+        : `Wybierz dokładnie jeden najlepiej dopasowany produkt finansowy (recommendedOfferId) z poniższej listy na podstawie profilu użytkownika.
+Profil użytkownika: ${JSON.stringify(quizData || {})}
+Dostępne oferty: ${JSON.stringify(compactOffers)}
+
+Odpowiedz wyłącznie w formacie JSON i napisz pola reasoning, rrso, maxAmount oraz decisionTime po polsku, konkretnie i zgodnie z danymi z katalogu.`;
 
       const candidateModels = ["gemini-3.8-flash", "gemini-flash-latest", "gemini-3.1-flash-lite"];
       let aiResponse: any = null;
@@ -820,22 +897,28 @@ KRYTYCZNE ZASADY DANYCH FINANSOWYCH:
         const isAccount = offerLower.includes('konto');
         const isDeposit = offerLower.includes('lokat') || offerLower.includes('oszczędn');
 
-        let smartReasoning = "Oferta wyselekcjonowana z aktualnego katalogu na podstawie niskiego RRSO, przejrzystych kosztów i procesu online.";
+        let smartReasoning = isDe
+          ? "Angebot aus dem aktuellen Katalog auf Basis eines niedrigen effektiven Jahreszinses, transparenter Kosten und Online-Antragsstellung ausgewählt."
+          : "Oferta wyselekcjonowana z aktualnego katalogu na podstawie niskiego RRSO, przejrzystych kosztów i procesu online.";
         if (isAccount) {
-          smartReasoning = "Konto wybrane z aktualnego katalogu pod kątem niskich opłat za prowadzenie i dostępności wniosku online.";
+          smartReasoning = isDe
+            ? "Konto aus dem aktuellen Katalog hinsichtlich niedriger Kontoführungsgebühren und Online-Eröffnung ausgewählt."
+            : "Konto wybrane z aktualnego katalogu pod kątem niskich opłat za prowadzenie i dostępności wniosku online.";
         } else if (isDeposit) {
-          smartReasoning = "Produkt oszczędnościowy wybrany z aktualnego katalogu na podstawie stawki oprocentowania i ochrony BFG.";
+          smartReasoning = isDe
+            ? "Sparprodukt aus dem aktuellen Katalog auf Basis des Zinssatzes und der BFG-Einlagensicherung ausgewählt."
+            : "Produkt oszczędnościowy wybrany z aktualnego katalogu na podstawie stawki oprocentowania i ochrony BFG.";
         }
 
         res.json({
           recommendedOfferId: fallbackOffer.id,
           reasoning: smartReasoning,
-          rrso: fallbackOffer.params?.rrso || fallbackOffer.rrso || (isAccount ? "0 zł / m-c" : "od 0% RRSO"),
-          maxAmount: fallbackOffer.params?.kwota || fallbackOffer.maxAmount || (isAccount ? "Premia do 650 zł" : "do 150 000 zł"),
-          decisionTime: fallbackOffer.params?.decyzja || fallbackOffer.decisionTime || "Nawet w 15 min",
+          rrso: fallbackOffer.params?.rrso || fallbackOffer.rrso || (isAccount ? (isDe ? "0 zł / Monat" : "0 zł / m-c") : (isDe ? "ab 0% eff. Zins" : "od 0% RRSO")),
+          maxAmount: fallbackOffer.params?.kwota || fallbackOffer.maxAmount || (isAccount ? (isDe ? "Prämie bis 650 zł" : "Premia do 650 zł") : (isDe ? "bis 150.000 zł" : "do 150 000 zł")),
+          decisionTime: fallbackOffer.params?.decyzja || fallbackOffer.decisionTime || (isDe ? "Bereits in 15 Min." : "Nawet w 15 min"),
         });
       } else {
-        res.status(500).json({ error: "Błąd silnika rekomendacji AI" });
+        res.status(500).json({ error: isDe ? "Fehler in der KI-Empfehlungs-Engine" : "Błąd silnika rekomendacji AI" });
       }
     }
   });
@@ -849,17 +932,28 @@ KRYTYCZNE ZASADY DANYCH FINANSOWYCH:
     try {
       const { createServer: createViteServer } = await import("vite");
       const vite = await createViteServer({ server: { middlewareMode: true }, appType: "spa" });
-      const template = await fs.readFile(path.join(process.cwd(), "index.html"), "utf8");
       app.use(async (req, res, next) => {
-        if (req.path.includes(".") || req.path.startsWith("/api/")) return next();
-        const route = getSeoRoute(req.path);
-        if (!route) {
-          res.status(404).send(renderSeoDocument(template, null, 404));
-          return;
+        if (
+          req.method !== "GET" ||
+          req.path.includes(".") ||
+          req.path.startsWith("/api/") ||
+          req.path.startsWith("/@") ||
+          req.path.startsWith("/src/") ||
+          req.path.startsWith("/node_modules/")
+        ) {
+          return next();
         }
+        if (!req.accepts("html")) {
+          return next();
+        }
+        const route = getSeoRoute(req.path);
         try {
+          const template = await fs.readFile(path.join(process.cwd(), "index.html"), "utf8");
           const transformed = await vite.transformIndexHtml(req.originalUrl, template);
-          res.send(renderSeoDocument(transformed, route));
+          res
+            .status(route ? 200 : 404)
+            .type("text/html")
+            .send(renderSeoDocument(transformed, route, route ? 200 : 404));
         } catch (error) {
           vite.ssrFixStacktrace(error as Error);
           next(error);
@@ -870,27 +964,28 @@ KRYTYCZNE ZASADY DANYCH FINANSOWYCH:
       console.warn("[Server] Vite middleware initialization skipped/failed, serving static files:", e);
       const distPath = path.join(process.cwd(), "dist");
       app.use(express.static(distPath, { index: false }));
+      const template = await fs.readFile(path.join(distPath, "index.html"), "utf8");
       app.use((req, res) => {
         if (req.path.includes(".") || req.path.startsWith("/api/")) {
           res.status(404).send("Not found");
           return;
         }
         const route = getSeoRoute(req.path);
-        res.status(route ? 200 : 404).sendFile(path.join(distPath, "index.html"), route ? undefined : undefined);
+        res.status(route ? 200 : 404).type("text/html").send(renderSeoDocument(template, route, route ? 200 : 404));
       });
     }
   } else {
     const distPath = path.join(process.cwd(), "dist");
     app.use(express.static(distPath, { index: false }));
     const template = await fs.readFile(path.join(distPath, "index.html"), "utf8");
-    // In Express 5, catch-all fallback uses app.use middleware to avoid pathToRegexpError.
+    // In Express 5, catch-all fallback uses app.use middleware to avoid pathToRegexpError
     app.use((req, res) => {
       if (req.path.includes(".") || req.path.startsWith("/api/")) {
         res.status(404).send("Not found");
         return;
       }
       const route = getSeoRoute(req.path);
-      res.status(route ? 200 : 404).send(renderSeoDocument(template, route, route ? 200 : 404));
+      res.status(route ? 200 : 404).type("text/html").send(renderSeoDocument(template, route, route ? 200 : 404));
     });
   }
 

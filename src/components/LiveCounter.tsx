@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import { useLanguage } from '../context/LanguageContext';
 
 export function LiveCounter() {
+  const { tr } = useLanguage();
   // Wartość startowa: losowa cyfra z przedziału 134-187
   const [count, setCount] = useState(() => Math.floor(Math.random() * (187 - 134 + 1)) + 134);
 
@@ -43,7 +45,7 @@ export function LiveCounter() {
       </div>
       
       <div className="text-[9px] text-white/80 uppercase tracking-widest mt-3 font-bold leading-none drop-shadow-md">
-        Obecnie generowane raporty
+        {tr('Obecnie generowane raporty', 'Aktuell erstellte Berichte')}
       </div>
       
       {/* Fake Slider dots below text */}

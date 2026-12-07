@@ -1,5 +1,6 @@
 import React from 'react';
 import { TrendingUp, ShieldCheck, Activity, Award, Percent } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 
 interface MarketItem {
   label: string;
@@ -9,48 +10,50 @@ interface MarketItem {
   highlight?: boolean;
 }
 
-const MARKET_ITEMS: MarketItem[] = [
-  {
-    label: 'Stopa referencyjna NBP',
-    value: '5,75%',
-    sub: 'RPP',
-    icon: <Percent className="w-3 h-3 text-[#DC143C]" />,
-    highlight: true
-  },
-  {
-    label: 'WIBOR 3M',
-    value: '5,85%',
-    sub: 'Rynek',
-    icon: <TrendingUp className="w-3 h-3 text-amber-400" />
-  },
-  {
-    label: 'WIBOR 6M',
-    value: '5,84%',
-    sub: 'Rynek',
-    icon: <TrendingUp className="w-3 h-3 text-amber-400" />
-  },
-  {
-    label: 'Gwarancja BFG',
-    value: 'do 100 000 EUR',
-    sub: '100% ochrony',
-    icon: <ShieldCheck className="w-3 h-3 text-emerald-400" />
-  },
-  {
-    label: 'Najwyższa premia za konto',
-    value: 'do 650 zł',
-    sub: 'Bonusy bankowe',
-    icon: <Award className="w-3 h-3 text-amber-400" />,
-    highlight: true
-  },
-  {
-    label: 'Konta osobiste',
-    value: '0 zł prowadzenie',
-    sub: 'Konta bez opłat',
-    icon: <Activity className="w-3 h-3 text-blue-400" />
-  }
-];
-
 export const LiveMarketTicker: React.FC = () => {
+  const { tr } = useLanguage();
+
+  const marketItems: MarketItem[] = [
+    {
+      label: tr('Stopa referencyjna NBP', 'NBP-Leitzins'),
+      value: '5,75%',
+      sub: 'RPP',
+      icon: <Percent className="w-3 h-3 text-[#DC143C]" />,
+      highlight: true
+    },
+    {
+      label: 'WIBOR 3M',
+      value: '5,85%',
+      sub: tr('Rynek', 'Markt'),
+      icon: <TrendingUp className="w-3 h-3 text-amber-400" />
+    },
+    {
+      label: 'WIBOR 6M',
+      value: '5,84%',
+      sub: tr('Rynek', 'Markt'),
+      icon: <TrendingUp className="w-3 h-3 text-amber-400" />
+    },
+    {
+      label: tr('Gwarancja BFG', 'BFG-Einlagensicherung'),
+      value: tr('do 100 000 EUR', 'bis 100.000 EUR'),
+      sub: tr('100% ochrony', '100% Schutz'),
+      icon: <ShieldCheck className="w-3 h-3 text-emerald-400" />
+    },
+    {
+      label: tr('Najwyższa premia za konto', 'Höchste Kontoprämie'),
+      value: tr('do 650 zł', 'bis 650 PLN'),
+      sub: tr('Bonusy bankowe', 'Bankboni'),
+      icon: <Award className="w-3 h-3 text-amber-400" />,
+      highlight: true
+    },
+    {
+      label: tr('Konta osobiste', 'Girokonten'),
+      value: tr('0 zł prowadzenie', '0 PLN Kontoführung'),
+      sub: tr('Konta bez opłat', 'Gebührenfreie Konten'),
+      icon: <Activity className="w-3 h-3 text-blue-400" />
+    }
+  ];
+
   return (
     <div className="w-full bg-[#121216]/90 border-y border-white/[0.06] overflow-hidden py-1.5 backdrop-blur-md relative">
       {/* Subtle fade edges */}
@@ -65,14 +68,14 @@ export const LiveMarketTicker: React.FC = () => {
             <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
           </span>
           <span className="text-[10px] font-bold tracking-widest uppercase text-zinc-400">
-            Puls Rynku
+            {tr('Puls Rynku', 'Marktpuls')}
           </span>
         </div>
 
         {/* Marquee Track with infinite seamless animation */}
         <div className="flex overflow-hidden select-none group">
           <div className="flex shrink-0 items-center gap-6 animate-marquee group-hover:[animation-play-state:paused] pl-4">
-            {MARKET_ITEMS.map((item, idx) => (
+            {marketItems.map((item, idx) => (
               <div 
                 key={`item-1-${idx}`} 
                 className="inline-flex items-center gap-2 text-xs font-mono whitespace-nowrap text-zinc-300"
@@ -91,7 +94,7 @@ export const LiveMarketTicker: React.FC = () => {
           </div>
 
           <div className="flex shrink-0 items-center gap-6 animate-marquee group-hover:[animation-play-state:paused] pl-4" aria-hidden="true">
-            {MARKET_ITEMS.map((item, idx) => (
+            {marketItems.map((item, idx) => (
               <div 
                 key={`item-2-${idx}`} 
                 className="inline-flex items-center gap-2 text-xs font-mono whitespace-nowrap text-zinc-300"

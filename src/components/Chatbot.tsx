@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageSquare, X, Send, Loader2, Bot, User, Trash2, Globe, ExternalLink } from 'lucide-react';
+import { MessageSquare, X, Send, Loader2, Bot, Trash2, Globe, ExternalLink } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 
 interface Message {
   id: string;
@@ -9,6 +10,7 @@ interface Message {
 }
 
 export function Chatbot() {
+  const { language, tr } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
@@ -52,7 +54,7 @@ export function Chatbot() {
     return () => {
       window.removeEventListener('open_ai_chat', handleOpenChat);
     };
-  }, [messages]);
+  }, [messages, language]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -80,17 +82,18 @@ export function Chatbot() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           history: history,
-          message: userMessage
+          message: userMessage,
+          lang: language
         })
       });
       
-      if (!response.ok) throw new Error('Błąd serwera');
+      if (!response.ok) throw new Error('Server error');
       const data = await response.json();
       
       setMessages(prev => [...prev, {
         id: (Date.now() + 1).toString(),
         role: 'model',
-        content: data.text || 'Oto analiza Twojego raportu finansowego.',
+        content: data.text || tr('Oto analiza Twojego raportu finansowego.', 'Hier ist die Analyse Ihres Finanzberichts.'),
         sources: data.sources || []
       }]);
     } catch (error) {
@@ -98,7 +101,10 @@ export function Chatbot() {
       setMessages(prev => [...prev, {
         id: (Date.now() + 1).toString(),
         role: 'model',
-        content: 'Wystąpił błąd podczas analizowania raportu przez AI. Spróbuj ponownie.'
+        content: tr(
+          'Wystąpił błąd podczas analizowania raportu przez AI. Spróbuj ponownie.',
+          'Bei der KI-Analyse des Berichts ist ein Fehler aufgetreten. Bitte versuchen Sie es erneut.'
+        )
       }]);
     } finally {
       setIsLoading(false);
@@ -109,23 +115,31 @@ export function Chatbot() {
     if (messages.length > 0) return;
     
     setIsLoading(true);
+    const defaultGreeting = tr(
+      'Witaj! Jestem Twoim osobistym doradcą finansowym AI z dostępem do Google Search w czasie rzeczywistym. W czym mogę Ci dzisiaj pomóc?',
+      'Hallo! Ich bin Ihr persönlicher KI-Finanzberater mit Echtzeit-Zugriff auf Google Search. Wie kann ich Ihnen heute helfen?'
+    );
     try {
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           history: [],
-          message: 'Zacznij rozmowę, przywitaj się i zapytaj w czym możesz pomóc.'
+          message: tr(
+            'Zacznij rozmowę, przywitaj się i zapytaj w czym możesz pomóc.',
+            'Beginne das Gespräch, begrüße den Nutzer kurz auf Deutsch und frage, womit du helfen kannst.'
+          ),
+          lang: language
         })
       });
       
-      if (!response.ok) throw new Error('Błąd komunikacji z serwerem');
+      if (!response.ok) throw new Error('Server communication error');
       const data = await response.json();
       
       setMessages([{
         id: Date.now().toString(),
         role: 'model',
-        content: data.text || 'Witaj! Jestem Twoim osobistym doradcą finansowym AI z dostępem do Google Search w czasie rzeczywistym. W czym mogę Ci dzisiaj pomóc?',
+        content: data.text || defaultGreeting,
         sources: data.sources || []
       }]);
     } catch (error) {
@@ -133,7 +147,7 @@ export function Chatbot() {
       setMessages([{
         id: Date.now().toString(),
         role: 'model',
-        content: 'Witaj! Jestem Twoim osobistym doradcą finansowym AI z dostępem do Google Search w czasie rzeczywistym. W czym mogę Ci dzisiaj pomóc?'
+        content: defaultGreeting
       }]);
     } finally {
       setIsLoading(false);
@@ -167,17 +181,18 @@ export function Chatbot() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           history: history,
-          message: userMessage
+          message: userMessage,
+          lang: language
         })
       });
       
-      if (!response.ok) throw new Error('Błąd serwera');
+      if (!response.ok) throw new Error('Server error');
       const data = await response.json();
       
       setMessages(prev => [...prev, {
         id: (Date.now() + 1).toString(),
         role: 'model',
-        content: data.text || 'Przepraszam, nie zrozumiałem.',
+        content: data.text || tr('Przepraszam, nie zrozumiałem.', 'Entschuldigung, das habe ich nicht verstanden.'),
         sources: data.sources || []
       }]);
     } catch (error) {
@@ -185,7 +200,10 @@ export function Chatbot() {
       setMessages(prev => [...prev, {
         id: (Date.now() + 1).toString(),
         role: 'model',
-        content: 'Wystąpił błąd podczas przetwarzania wiadomości. Spróbuj ponownie.'
+        content: tr(
+          'Wystąpił błąd podczas przetwarzania wiadomości. Spróbuj ponownie.',
+          'Bei der Verarbeitung Ihrer Nachricht ist ein Fehler aufgetreten. Bitte versuchen Sie es erneut.'
+        )
       }]);
     } finally {
       setIsLoading(false);
@@ -193,7 +211,10 @@ export function Chatbot() {
   };
 
   const clearHistory = () => {
-    if (window.confirm("Czy na pewno chcesz usunąć całą historię rozmowy? Ta akcja jest nieodwracalna.")) {
+    if (window.confirm(tr(
+      'Czy na pewno chcesz usunąć całą historię rozmowy? Ta akcja jest nieodwracalna.',
+      'Möchten Sie den gesamten Gesprächsverlauf wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.'
+    ))) {
       localStorage.removeItem('cashmaker_chat_history');
       setMessages([]);
       if (isOpen) {
@@ -208,7 +229,7 @@ export function Chatbot() {
       <button
         onClick={() => setIsOpen(true)}
         className={`fixed bottom-4 right-4 sm:bottom-6 sm:right-6 w-12 h-12 sm:w-14 sm:h-14 bg-[#DC143C] text-white rounded-full shadow-[0_0_20px_rgba(220,20,60,0.4)] flex items-center justify-center hover:scale-105 active:scale-95 transition-all z-40 cursor-pointer ${isOpen ? 'hidden' : 'flex'}`}
-        title="Otwórz Doradcę AI"
+        title={tr('Otwórz Doradcę AI', 'KI-Berater öffnen')}
       >
         <MessageSquare size={20} className="sm:hidden" />
         <MessageSquare size={24} className="hidden sm:inline" />
@@ -224,7 +245,7 @@ export function Chatbot() {
                 <Bot size={18} />
               </div>
               <div>
-                <h3 className="text-white font-bold text-sm tracking-tight">Doradca AI</h3>
+                <h3 className="text-white font-bold text-sm tracking-tight">{tr('Doradca AI', 'KI-Berater')}</h3>
                 <p className="text-emerald-400 text-[10px] flex items-center gap-1 font-semibold">
                   <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-pulse"></span>
                   Google Search Grounding
@@ -232,10 +253,10 @@ export function Chatbot() {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <button onClick={clearHistory} className="text-white/30 hover:text-[#DC143C] transition-colors p-1" title="Wyczyść historię">
+              <button onClick={clearHistory} className="text-white/30 hover:text-[#DC143C] transition-colors p-1" title={tr('Wyczyść historię', 'Verlauf löschen')}>
                 <Trash2 size={16} />
               </button>
-              <button onClick={() => setIsOpen(false)} className="text-white/50 hover:text-white transition-colors p-1">
+              <button onClick={() => setIsOpen(false)} className="text-white/50 hover:text-white transition-colors p-1" aria-label={tr('Zamknij', 'Schließen')}>
                 <X size={20} />
               </button>
             </div>
@@ -256,7 +277,7 @@ export function Chatbot() {
                     <div className="mt-2.5 pt-2 border-t border-white/10 text-[10px]">
                       <div className="flex items-center gap-1 text-zinc-400 font-bold uppercase tracking-wider mb-1">
                         <Globe size={11} className="text-[#DC143C]" />
-                        <span>Źródła (Google Search):</span>
+                        <span>{tr('Źródła (Google Search):', 'Quellen (Google Search):')}</span>
                       </div>
                       <div className="flex flex-col gap-1">
                         {msg.sources.slice(0, 3).map((source, sIdx) => (
@@ -281,7 +302,7 @@ export function Chatbot() {
               <div className="flex justify-start">
                 <div className="bg-zinc-800 border border-white/5 p-3 rounded-2xl rounded-tl-sm flex items-center gap-2">
                   <Loader2 size={14} className="animate-spin text-[#DC143C]" />
-                  <span className="text-white/50 text-xs">Analizuje profil...</span>
+                  <span className="text-white/50 text-xs">{tr('Analizuje profil...', 'Profil wird analysiert...')}</span>
                 </div>
               </div>
             )}
@@ -296,7 +317,7 @@ export function Chatbot() {
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-                placeholder="Napisz wiadomość..."
+                placeholder={tr('Napisz wiadomość...', 'Nachricht schreiben...')}
                 className="w-full bg-black/50 border border-white/10 rounded-full pl-4 pr-12 py-3 text-sm text-white focus:outline-none focus:border-[#DC143C] transition-colors"
               />
               <button
@@ -308,7 +329,10 @@ export function Chatbot() {
               </button>
             </div>
             <p className="text-[10px] text-zinc-500 text-center mt-2 leading-tight">
-              Doradca AI udziela odpowiedzi edukacyjno-informacyjnych. Zawsze weryfikuj warunki na oficjalnej stronie banku.
+              {tr(
+                'Doradca AI udziela odpowiedzi edukacyjno-informacyjnych. Zawsze weryfikuj warunki na oficjalnej stronie banku.',
+                'Der KI-Berater liefert bildungs- und informationsbezogene Hinweise. Prüfen Sie Konditionen stets auf der offiziellen Bankwebsite.'
+              )}
             </p>
           </div>
         </div>

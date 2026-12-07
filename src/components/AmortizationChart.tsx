@@ -1,5 +1,6 @@
 import React from 'react';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
+import { useLanguage } from '../context/LanguageContext';
 
 interface AmortizationChartProps {
   principal: number;
@@ -16,6 +17,7 @@ export const AmortizationChart: React.FC<AmortizationChartProps> = ({
   currencySymbol = 'zł',
   currencyRate = 1.0 
 }) => {
+  const { tr, locale } = useLanguage();
   const data = [];
   const safeMonths = Math.max(1, months);
   const monthlyRate = Math.max(0.0001, annualRate / 12);
@@ -47,7 +49,7 @@ export const AmortizationChart: React.FC<AmortizationChartProps> = ({
     if (i % step === 0 || i === safeMonths) {
       data.push({
         month: i,
-        label: i % 12 === 0 ? `R.${i / 12}` : `M${i}`,
+        label: i % 12 === 0 ? `${tr('R.', 'J.')}${i / 12}` : `M${i}`,
         principalRemaining: Math.round(principalRemaining * currencyRate),
         principalPaid: Math.round(Math.min(principal, cumulativePrincipal) * currencyRate),
         interestPaid: Math.round(cumulativeInterest * currencyRate),
@@ -61,12 +63,14 @@ export const AmortizationChart: React.FC<AmortizationChartProps> = ({
         <div>
           <h4 className="text-white text-xs font-bold uppercase tracking-wider flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-[#DC143C]"></span>
-            Wykres Liniowy Harmonogramu Spłat ({currencySymbol})
+            {tr(`Wykres Liniowy Harmonogramu Spłat (${currencySymbol})`, `Liniendiagramm des Tilgungsplans (${currencySymbol})`)}
           </h4>
-          <p className="text-[10px] text-zinc-400 mt-0.5">Przebieg spłaty kapitału i narastania odsetek w czasie</p>
+          <p className="text-[10px] text-zinc-400 mt-0.5">
+            {tr('Przebieg spłaty kapitału i narastania odsetek w czasie', 'Verlauf der Kapitaltilgung und Zinsentwicklung über die Zeit')}
+          </p>
         </div>
         <span className="text-[10px] text-zinc-400 font-mono bg-white/[0.05] px-2 py-0.5 rounded border border-white/10">
-          Okres: {months} mies.
+          {tr(`Okres: ${months} mies.`, `Laufzeit: ${months} Mon.`)}
         </span>
       </div>
       <div className="flex-1 w-full min-h-[220px]">
@@ -86,12 +90,12 @@ export const AmortizationChart: React.FC<AmortizationChartProps> = ({
               itemStyle={{ fontSize: '11px', padding: '1px 0' }}
               labelStyle={{ color: '#fff', fontWeight: 'bold', fontSize: '11px', marginBottom: '4px' }}
               formatter={(value: number, name: string) => [
-                `${value.toLocaleString('pl-PL')} ${currencySymbol}`, 
+                `${value.toLocaleString(locale)} ${currencySymbol}`, 
                 name
               ]}
               labelFormatter={(label, payload) => {
                 const item = payload && payload[0]?.payload;
-                return item ? `Miesiąc ${item.month}` : String(label);
+                return item ? `${tr('Miesiąc', 'Monat')} ${item.month}` : String(label);
               }}
             />
             <Legend 
@@ -102,7 +106,7 @@ export const AmortizationChart: React.FC<AmortizationChartProps> = ({
             <Line 
               type="monotone" 
               dataKey="principalRemaining" 
-              name="Pozostały kapitał" 
+              name={tr('Pozostały kapitał', 'Restschuld')} 
               stroke="#DC143C" 
               strokeWidth={2.5} 
               dot={false}
@@ -111,7 +115,7 @@ export const AmortizationChart: React.FC<AmortizationChartProps> = ({
             <Line 
               type="monotone" 
               dataKey="principalPaid" 
-              name="Spłacony kapitał" 
+              name={tr('Spłacony kapitał', 'Getilgtes Kapital')} 
               stroke="#10B981" 
               strokeWidth={2} 
               dot={false}
@@ -120,7 +124,7 @@ export const AmortizationChart: React.FC<AmortizationChartProps> = ({
             <Line 
               type="monotone" 
               dataKey="interestPaid" 
-              name="Skumulowane odsetki" 
+              name={tr('Skumulowane odsetki', 'Kumulierte Zinsen')} 
               stroke="#F59E0B" 
               strokeWidth={1.5} 
               strokeDasharray="4 4" 

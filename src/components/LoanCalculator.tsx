@@ -18,8 +18,15 @@ import { motion } from 'motion/react';
 import { useViewMode } from '../context/ViewModeContext';
 import { AnimatedNumber } from './AnimatedNumber';
 import { LastAttemptBar } from './LastAttemptBar';
+import { notifyPreferencesUpdated } from '../lib/offerToastBus';
+import { useLanguage, Language } from '../context/LanguageContext';
 
-const FAQ_QUESTIONS = [
+const getFaqQuestions = (lang: Language) => lang === 'de' ? [
+  "Wie funktioniert eine Kreditumschuldung?",
+  "Lohnt sich ein Schnellkredit?",
+  "Welche Vorteile bietet eine Kreditkarte?",
+  "Wie plant man das Haushaltsbudget am besten?"
+] : [
   "Jak działa konsolidacja kredytów?",
   "Czy warto brać szybką gotówkę?",
   "Jakie są korzyści z karty kredytowej?",
@@ -58,38 +65,45 @@ const POLISH_INSURERS = [
   'Inne'
 ];
 
-const getQuizQuestions = (quizData: Record<string, any>) => {
+const getQuizQuestions = (quizData: Record<string, any>, lang: Language = 'pl') => {
   const goal = quizData.goal;
+  const t = (pl: string, de: string) => (lang === 'de' ? de : pl);
 
   const baseQuestions = [
     {
       id: 'goal',
-      title: 'Rozpocznij bezpłatną diagnozę finansową swojego portfela',
-      subtitle: 'Przestań przepłacać. Poznaj prawdę. Odkryj ukryte oferty.',
+      title: t(
+        'Rozpocznij bezpłatną diagnozę finansową swojego portfela',
+        'Starten Sie die kostenlose Finanzdiagnose Ihres Portfolios'
+      ),
+      subtitle: t(
+        'Przestań przepłacać. Poznaj prawdę. Odkryj ukryte oferty.',
+        'Zahlen Sie nicht zu viel. Erfahren Sie die Wahrheit. Entdecken Sie versteckte Angebote.'
+      ),
       type: 'button',
       options: [
-        { value: 'cash', label: 'Szybka gotówka', icon: Zap },
-        { value: 'house', label: 'Hipoteka', icon: Home },
-        { value: 'account', label: 'Konto bankowe', icon: CreditCard },
-        { value: 'savings', label: 'Oszczędzanie', icon: PiggyBank },
-        { value: 'debt', label: 'Zmniejsz raty', icon: ShieldPlus },
-        { value: 'car', label: 'Auto', icon: Car },
-        { value: 'business', label: 'Firma', icon: Briefcase },
-        { value: 'insurance', label: 'Ubezpieczenia', icon: Shield }
+        { value: 'cash', label: t('Szybka gotówka', 'Schnellkredit'), icon: Zap },
+        { value: 'house', label: t('Hipoteka', 'Baufinanzierung'), icon: Home },
+        { value: 'account', label: t('Konto bankowe', 'Girokonto'), icon: CreditCard },
+        { value: 'savings', label: t('Oszczędzanie', 'Sparen'), icon: PiggyBank },
+        { value: 'debt', label: t('Zmniejsz raty', 'Raten senken'), icon: ShieldPlus },
+        { value: 'car', label: t('Auto', 'Autokredit'), icon: Car },
+        { value: 'business', label: t('Firma', 'Geschäftskredit'), icon: Briefcase },
+        { value: 'insurance', label: t('Ubezpieczenia', 'Versicherungen'), icon: Shield }
       ]
     }
   ];
 
   const getExcludedBankCountTitle = () => {
-    if (goal === 'account') return 'W ilu bankach masz już konto?';
+    if (goal === 'account') return t('W ilu bankach masz już konto?', 'Bei wie vielen Banken haben Sie bereits ein Konto?');
     if (goal === 'business') {
       if (quizData.businessType === 'loan') {
-        return 'W ilu bankach masz już kredyt firmowy?';
+        return t('W ilu bankach masz już kredyt firmowy?', 'Bei wie vielen Banken haben Sie bereits einen Firmenkredit?');
       }
-      return 'W ilu bankach masz konto firmowe?';
+      return t('W ilu bankach masz konto firmowe?', 'Bei wie vielen Banken haben Sie bereits ein Geschäftskonto?');
     }
-    if (goal === 'insurance') return 'W ilu towarzystwach masz już ubezpieczenie?';
-    return 'W ilu bankach masz już kredyt/pożyczkę?';
+    if (goal === 'insurance') return t('W ilu towarzystwach masz już ubezpieczenie?', 'Bei wie vielen Versicherern haben Sie bereits einen Vertrag?');
+    return t('W ilu bankach masz już kredyt/pożyczkę?', 'Bei wie vielen Banken haben Sie bereits einen Kredit?');
   };
 
   const excludedBankCountQuestion = {
@@ -97,18 +111,26 @@ const getQuizQuestions = (quizData: Record<string, any>) => {
     title: getExcludedBankCountTitle(),
     type: 'button',
     options: [
-      { value: '0', label: 'W żadnym', icon: XCircle },
-      { value: '1', label: 'W jednym', icon: Building2 },
-      { value: '2', label: 'W dwóch', icon: Building2 },
-      { value: '3', label: 'W trzech', icon: Building2 },
-      { value: '4+', label: '4 lub więcej', icon: Building2 }
+      { value: '0', label: t('W żadnym', 'Bei keiner'), icon: XCircle },
+      { value: '1', label: t('W jednym', 'Bei einer'), icon: Building2 },
+      { value: '2', label: t('W dwóch', 'Bei zwei'), icon: Building2 },
+      { value: '3', label: t('W trzech', 'Bei drei'), icon: Building2 },
+      { value: '4+', label: t('4 lub więcej', '4 oder mehr'), icon: Building2 }
     ]
   };
 
   const getExcludedBankTitle = () => {
     const requiredCount = quizData.excludedBankCount === '4+' ? '4+' : (quizData.excludedBankCount || '0');
-    if (goal === 'insurance') return `Zaznacz odpowiednie towarzystwa (wymagane: ${requiredCount})`;
-    return `Zaznacz odpowiednie banki (wymagane: ${requiredCount})`;
+    if (goal === 'insurance') {
+      return t(
+        `Zaznacz odpowiednie towarzystwa (wymagane: ${requiredCount})`,
+        `Wählen Sie die entsprechenden Versicherer (erforderlich: ${requiredCount})`
+      );
+    }
+    return t(
+      `Zaznacz odpowiednie banki (wymagane: ${requiredCount})`,
+      `Wählen Sie die entsprechenden Banken (erforderlich: ${requiredCount})`
+    );
   };
 
   const excludedBankQuestion = {
@@ -116,43 +138,50 @@ const getQuizQuestions = (quizData: Record<string, any>) => {
     title: getExcludedBankTitle(),
     type: 'multiselect',
     condition: (data: any) => data.excludedBankCount && data.excludedBankCount !== '0',
-    options: (goal === 'insurance' ? POLISH_INSURERS : POLISH_BANKS).map(b => ({ value: b, label: b }))
+    options: (goal === 'insurance' ? POLISH_INSURERS : POLISH_BANKS).map(b => ({
+      value: b,
+      label: b.startsWith('Brak')
+        ? t('Brak / Żaden z poniższych', 'Keine / Keines der genannten')
+        : b === 'Inne'
+        ? t('Inne', 'Sonstige')
+        : b
+    }))
   };
 
   const employmentQuestion = {
     id: 'employment',
-    title: 'Twój status zawodowy:',
+    title: t('Twój status zawodowy:', 'Ihr Beschäftigungsstatus:'),
     type: 'button',
     options: [
-      { value: 'uop', label: 'Umowa o pracę', icon: Briefcase },
-      { value: 'uoo', label: 'Umowa zlecenie/dzieło', icon: Clock },
-      { value: 'b2b', label: 'Działalność (B2B)', icon: Landmark },
-      { value: 'pension', label: 'Emerytura / Renta', icon: Coffee },
-      { value: 'other', label: 'Inne / Brak', icon: HelpCircle }
+      { value: 'uop', label: t('Umowa o pracę', 'Arbeitsvertrag'), icon: Briefcase },
+      { value: 'uoo', label: t('Umowa zlecenie/dzieło', 'Befristet / Honorar'), icon: Clock },
+      { value: 'b2b', label: t('Działalność (B2B)', 'Selbstständig (B2B)'), icon: Landmark },
+      { value: 'pension', label: t('Emerytura / Renta', 'Rente / Pension'), icon: Coffee },
+      { value: 'other', label: t('Inne / Brak', 'Sonstiges / Ohne'), icon: HelpCircle }
     ]
   };
 
   const incomeQuestion = {
     id: 'income',
-    title: 'Twój miesięczny dochód netto:',
+    title: t('Twój miesięczny dochód netto:', 'Ihr monatliches Nettoeinkommen:'),
     type: 'button',
     options: [
-      { value: 'low', label: 'Do 3 500 PLN', icon: Coins },
-      { value: 'mid', label: '3 500 - 7 000 PLN', icon: Banknote },
-      { value: 'high', label: '7 000 - 15 000 PLN', icon: Wallet },
-      { value: 'expert', label: 'Powyżej 15 000 PLN', icon: Landmark }
+      { value: 'low', label: t('Do 3 500 PLN', 'Bis 3.500 PLN'), icon: Coins },
+      { value: 'mid', label: t('3 500 - 7 000 PLN', '3.500 - 7.000 PLN'), icon: Banknote },
+      { value: 'high', label: t('7 000 - 15 000 PLN', '7.000 - 15.000 PLN'), icon: Wallet },
+      { value: 'expert', label: t('Powyżej 15 000 PLN', 'Über 15.000 PLN'), icon: Landmark }
     ]
   };
 
   const periodQuestion = {
     id: 'period',
-    title: 'Na jaki okres potrzebujesz finansowania?',
+    title: t('Na jaki okres potrzebujesz finansowania?', 'Für welche Laufzeit benötigen Sie die Finanzierung?'),
     type: 'button',
     options: [
-      { value: 'short', label: 'Do 12 miesięcy', icon: Clock },
-      { value: 'medium', label: '1 - 3 lata', icon: Calendar },
-      { value: 'long', label: '3 - 8 lat', icon: Landmark },
-      { value: 'verylong', label: 'Powyżej 8 lat', icon: Landmark }
+      { value: 'short', label: t('Do 12 miesięcy', 'Bis 12 Monate'), icon: Clock },
+      { value: 'medium', label: t('1 - 3 lata', '1 - 3 Jahre'), icon: Calendar },
+      { value: 'long', label: t('3 - 8 lat', '3 - 8 Jahre'), icon: Landmark },
+      { value: 'verylong', label: t('Powyżej 8 lat', 'Über 8 Jahre'), icon: Landmark }
     ]
   };
 
@@ -161,12 +190,12 @@ const getQuizQuestions = (quizData: Record<string, any>) => {
       ...baseQuestions,
       {
         id: 'accountFilter',
-        title: 'Filtruj według:',
+        title: t('Filtruj według:', 'Filtern nach:'),
         type: 'button',
         options: [
-          { value: 'free', label: 'Darmowe konta', icon: CreditCard },
-          { value: 'bonus', label: 'Konta z premią', icon: Gift },
-          { value: 'moneyback', label: 'Konta z moneyback', icon: Coins }
+          { value: 'free', label: t('Darmowe konta', 'Kostenlose Konten'), icon: CreditCard },
+          { value: 'bonus', label: t('Konta z premią', 'Konten mit Prämie'), icon: Gift },
+          { value: 'moneyback', label: t('Konta z moneyback', 'Konten mit Cashback'), icon: Coins }
         ]
       },
       excludedBankCountQuestion,
@@ -179,11 +208,11 @@ const getQuizQuestions = (quizData: Record<string, any>) => {
       ...baseQuestions,
       {
         id: 'insuranceType',
-        title: 'Jakiego ubezpieczenia szukasz?',
+        title: t('Jakiego ubezpieczenia szukasz?', 'Welche Versicherung suchen Sie?'),
         type: 'button',
         options: [
-          { value: 'acoc', label: 'Ubezpieczenie AC/OC', icon: Car },
-          { value: 'other', label: 'Pozostałe ubezpieczenia', icon: Shield }
+          { value: 'acoc', label: t('Ubezpieczenie AC/OC', 'Kfz-Versicherung (Voll-/Teilkasko)'), icon: Car },
+          { value: 'other', label: t('Pozostałe ubezpieczenia', 'Sonstige Versicherungen'), icon: Shield }
         ]
       },
       excludedBankCountQuestion,
@@ -196,43 +225,43 @@ const getQuizQuestions = (quizData: Record<string, any>) => {
       ...baseQuestions,
       {
         id: 'businessType',
-        title: 'Czego potrzebuje Twoja firma?',
+        title: t('Czego potrzebuje Twoja firma?', 'Was benötigt Ihr Unternehmen?'),
         type: 'button',
         options: [
-          { value: 'loan', label: 'Kredyt dla firm', icon: Landmark },
-          { value: 'account', label: 'Konto dla firm', icon: CreditCard }
+          { value: 'loan', label: t('Kredyt dla firm', 'Firmenkredit'), icon: Landmark },
+          { value: 'account', label: t('Konto dla firm', 'Geschäftskonto'), icon: CreditCard }
         ]
       },
       {
         id: 'businessLoanType',
-        title: 'Rodzaj kredytu firmowego:',
+        title: t('Rodzaj kredytu firmowego:', 'Art des Firmenkredits:'),
         type: 'button',
         condition: (data: any) => data.businessType === 'loan',
         options: [
-          { value: 'startup', label: 'Dla nowych firm (Startup)', icon: Zap },
-          { value: 'operating', label: 'Obrotowy / Inwestycyjny', icon: Building2 }
+          { value: 'startup', label: t('Dla nowych firm (Startup)', 'Für Neugründungen (Startup)'), icon: Zap },
+          { value: 'operating', label: t('Obrotowy / Inwestycyjny', 'Betriebsmittel- / Investitionskredit'), icon: Building2 }
         ]
       },
       {
         id: 'businessDuration',
-        title: 'Staż Twojej firmy:',
+        title: t('Staż Twojej firmy:', 'Bestehen Ihres Unternehmens:'),
         type: 'button',
         condition: (data: any) => data.businessType === 'loan',
         options: [
-          { value: 'new', label: 'Do 12 miesięcy', icon: Clock },
-          { value: 'mature', label: 'Powyżej roku', icon: Calendar }
+          { value: 'new', label: t('Do 12 miesięcy', 'Bis 12 Monate'), icon: Clock },
+          { value: 'mature', label: t('Powyżej roku', 'Über 1 Jahr'), icon: Calendar }
         ]
       },
       {
         id: 'amount',
-        title: 'Jakiej kwoty potrzebujesz?',
+        title: t('Jakiej kwoty potrzebujesz?', 'Welchen Betrag benötigen Sie?'),
         type: 'button',
         condition: (data: any) => data.businessType === 'loan',
         options: [
-          { value: 'small', label: 'do 50 000 PLN', icon: Coins },
-          { value: 'medium', label: '50 000 - 200 000 PLN', icon: Banknote },
-          { value: 'big', label: '200 000 - 500 000 PLN', icon: Wallet },
-          { value: 'huge', label: 'powyżej 500 000 PLN', icon: Landmark }
+          { value: 'small', label: t('do 50 000 PLN', 'bis 50.000 PLN'), icon: Coins },
+          { value: 'medium', label: t('50 000 - 200 000 PLN', '50.000 - 200.000 PLN'), icon: Banknote },
+          { value: 'big', label: t('200 000 - 500 000 PLN', '200.000 - 500.000 PLN'), icon: Wallet },
+          { value: 'huge', label: t('powyżej 500 000 PLN', 'über 500.000 PLN'), icon: Landmark }
         ]
       },
       { ...periodQuestion, condition: (data: any) => data.businessType === 'loan' },
@@ -242,13 +271,13 @@ const getQuizQuestions = (quizData: Record<string, any>) => {
       incomeQuestion,
       {
         id: 'score',
-        title: 'Jak oceniasz swoją historię kredytową (BIK)?',
+        title: t('Jak oceniasz swoją historię kredytową (BIK)?', 'Wie bewerten Sie Ihre Bonität (BIK/SCHUFA)?'),
         type: 'button',
         condition: (data: any) => data.businessType === 'loan',
         options: [
-          { value: 'good', label: 'Dobra', icon: ThumbsUp },
-          { value: 'mid', label: 'Średnia', icon: Minus },
-          { value: 'bad', label: 'Słaba', icon: ThumbsDown }
+          { value: 'good', label: t('Dobra', 'Gut'), icon: ThumbsUp },
+          { value: 'mid', label: t('Średnia', 'Mittel'), icon: Minus },
+          { value: 'bad', label: t('Słaba', 'Schwach'), icon: ThumbsDown }
         ]
       }
     ];
@@ -259,24 +288,24 @@ const getQuizQuestions = (quizData: Record<string, any>) => {
       ...baseQuestions,
       {
         id: 'savingsType',
-        title: 'Jak chcesz pomnażać oszczędności?',
+        title: t('Jak chcesz pomnażać oszczędności?', 'Wie möchten Sie Ihr Erspartes vermehren?'),
         type: 'button',
         options: [
-          { value: 'account', label: 'Konta oszczędnościowe', icon: PiggyBank },
-          { value: 'investments', label: 'Lokaty i inwestycje', icon: Coins }
+          { value: 'account', label: t('Konta oszczędnościowe', 'Tagesgeldkonten'), icon: PiggyBank },
+          { value: 'investments', label: t('Lokaty i inwestycje', 'Festgeld & Geldanlagen'), icon: Coins }
         ]
       },
       excludedBankCountQuestion,
       excludedBankQuestion,
       {
         id: 'amount',
-        title: 'Jaką kwotę planujesz wpłacić?',
+        title: t('Jaką kwotę planujesz wpłacić?', 'Welchen Betrag möchten Sie anlegen?'),
         type: 'button',
         options: [
-          { value: 'small', label: 'do 10 000 PLN', icon: Coins },
-          { value: 'medium', label: '10 000 - 50 000 PLN', icon: Banknote },
-          { value: 'big', label: '50 000 - 100 000 PLN', icon: Wallet },
-          { value: 'huge', label: 'powyżej 100 000 PLN', icon: Landmark }
+          { value: 'small', label: t('do 10 000 PLN', 'bis 10.000 PLN'), icon: Coins },
+          { value: 'medium', label: t('10 000 - 50 000 PLN', '10.000 - 50.000 PLN'), icon: Banknote },
+          { value: 'big', label: t('50 000 - 100 000 PLN', '50.000 - 100.000 PLN'), icon: Wallet },
+          { value: 'huge', label: t('powyżej 100 000 PLN', 'über 100.000 PLN'), icon: Landmark }
         ]
       }
     ];
@@ -286,13 +315,13 @@ const getQuizQuestions = (quizData: Record<string, any>) => {
     ...baseQuestions,
     {
       id: 'amount',
-      title: 'Jakiej kwoty potrzebujesz?',
+      title: t('Jakiej kwoty potrzebujesz?', 'Welchen Betrag benötigen Sie?'),
       type: 'button',
       options: [
-        { value: 'small', label: 'do 3 000 PLN', icon: Coins },
-        { value: 'medium', label: '3 000 - 10 000 PLN', icon: Banknote },
-        { value: 'big', label: '10 000 - 50 000 PLN', icon: Wallet },
-        { value: 'huge', label: 'powyżej 50 000 PLN', icon: Landmark }
+        { value: 'small', label: t('do 3 000 PLN', 'bis 3.000 PLN'), icon: Coins },
+        { value: 'medium', label: t('3 000 - 10 000 PLN', '3.000 - 10.000 PLN'), icon: Banknote },
+        { value: 'big', label: t('10 000 - 50 000 PLN', '10.000 - 50.000 PLN'), icon: Wallet },
+        { value: 'huge', label: t('powyżej 50 000 PLN', 'über 50.000 PLN'), icon: Landmark }
       ]
     },
     periodQuestion,
@@ -302,12 +331,12 @@ const getQuizQuestions = (quizData: Record<string, any>) => {
     incomeQuestion,
     {
       id: 'score',
-      title: 'Jak oceniasz swoją historię kredytową (BIK)?',
+      title: t('Jak oceniasz swoją historię kredytową (BIK)?', 'Wie bewerten Sie Ihre Bonität (BIK/SCHUFA)?'),
       type: 'button',
       options: [
-        { value: 'good', label: 'Dobra', icon: ThumbsUp },
-        { value: 'mid', label: 'Średnia', icon: Minus },
-        { value: 'bad', label: 'Słaba', icon: ThumbsDown }
+        { value: 'good', label: t('Dobra', 'Gut'), icon: ThumbsUp },
+        { value: 'mid', label: t('Średnia', 'Mittel'), icon: Minus },
+        { value: 'bad', label: t('Słaba', 'Schwach'), icon: ThumbsDown }
       ]
     }
   ];
@@ -335,6 +364,7 @@ const LoadingIndicator = ({ text }: { text: string }) => (
 );
 
 const OfferCountdown = ({ initialMinutes = 15 }) => {
+  const { tr } = useLanguage();
   const [timeLeft, setTimeLeft] = useState(initialMinutes * 60 + Math.floor(Math.random() * 60));
 
   useEffect(() => {
@@ -350,12 +380,13 @@ const OfferCountdown = ({ initialMinutes = 15 }) => {
   return (
     <div className="flex items-center justify-center gap-2 mb-2 text-[#DC143C] bg-[#DC143C]/10 py-1.5 px-3 rounded-lg border border-[#DC143C]/20 text-[10px] sm:text-xs font-bold uppercase tracking-widest animate-pulse w-full">
       <Clock size={12} />
-      oferta wygasa za: {minutes}:{seconds.toString().padStart(2, '0')}
+      {tr('oferta wygasa za:', 'Angebot läuft ab in:')} {minutes}:{seconds.toString().padStart(2, '0')}
     </div>
   );
 };
 
 const ScanningPhase = ({ quizData }: { quizData: any }) => {
+  const { tr } = useLanguage();
   const [progress, setProgress] = useState(0);
 
   useEffect(() => {
@@ -373,14 +404,20 @@ const ScanningPhase = ({ quizData }: { quizData: any }) => {
 
   let statusText = '';
   if (progress < 25) {
-    statusText = 'Łączenie z bazami ofertowymi...';
+    statusText = tr('Łączenie z bazami ofertowymi...', 'Verbindung zu Angebotsdatenbanken...');
   } else if (progress < 50) {
-    statusText = 'Skanowanie 43 ukrytych ofert bankowych...';
+    statusText = tr('Skanowanie 43 ukrytych ofert bankowych...', 'Scannen von 43 versteckten Bankangeboten...');
   } else if (progress < 75) {
-    const scoreText = quizData.score === 'good' ? 'Dobra' : quizData.score === 'mid' ? 'Średnia' : quizData.score === 'bad' ? 'Słaba' : 'Brak danych';
-    statusText = `Weryfikacja akceptacji dla BIK: ${scoreText}...`;
+    const scoreText = quizData.score === 'good'
+      ? tr('Dobra', 'Gut')
+      : quizData.score === 'mid'
+      ? tr('Średnia', 'Mittel')
+      : quizData.score === 'bad'
+      ? tr('Słaba', 'Schwach')
+      : tr('Brak danych', 'Keine Daten');
+    statusText = tr(`Weryfikacja akceptacji dla BIK: ${scoreText}...`, `Bonitätsprüfung (BIK/SCHUFA): ${scoreText}...`);
   } else {
-    statusText = 'Odrzucanie ofert o niskiej przyznawalności...';
+    statusText = tr('Odrzucanie ofert o niskiej przyznawalności...', 'Aussortieren von Angeboten mit geringer Zusagequote...');
   }
 
   return (
@@ -403,30 +440,38 @@ const ScanningPhase = ({ quizData }: { quizData: any }) => {
 };
 
 const ExpertTip = ({ quizData, savedQuizData }: { quizData: any, savedQuizData: any }) => {
+  const { language, tr } = useLanguage();
   const [tip, setTip] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetchTip = async () => {
       try {
+        const prompt = language === 'de'
+          ? `Du bist Finanzexperte. Der Nutzer vergleicht zwei Kreditszenarien. \nSzenario 1: Betrag ${quizData.amount}, Laufzeit ${quizData.period}, Ziel ${quizData.goal}. \nSzenario 2 (Gespeichert): Betrag ${savedQuizData.amount}, Laufzeit ${savedQuizData.period}, Ziel ${savedQuizData.goal}. \nGib EINEN sehr kurzen Optimierungstipp (max. 2 Sätze) auf Deutsch, der beide Varianten vergleicht.`
+          : `Jesteś ekspertem finansowym. Użytkownik porównuje dwa scenariusze kredytowe. \nScenariusz 1: Kwota ${quizData.amount}, Okres ${quizData.period}, Cel ${quizData.goal}. \nScenariusz 2 (Zapisany): Kwota ${savedQuizData.amount}, Okres ${savedQuizData.period}, Cel ${savedQuizData.goal}. \nPodaj JEDNĄ, bardzo krótką (max 2 zdania) poradę dotyczącą optymalizacji, porównując te dwa warianty (np. krótszy okres zmniejszy odsetki, większa kwota wymaga lepszego BIK). Bądź konkretny i używaj języka korzyści.`;
         const response = await fetch('/api/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             history: [],
-            message: `Jesteś ekspertem finansowym. Użytkownik porównuje dwa scenariusze kredytowe. \nScenariusz 1: Kwota ${quizData.amount}, Okres ${quizData.period}, Cel ${quizData.goal}. \nScenariusz 2 (Zapisany): Kwota ${savedQuizData.amount}, Okres ${savedQuizData.period}, Cel ${savedQuizData.goal}. \nPodaj JEDNĄ, bardzo krótką (max 2 zdania) poradę dotyczącą optymalizacji, porównując te dwa warianty (np. krótszy okres zmniejszy odsetki, większa kwota wymaga lepszego BIK). Bądź konkretny i używaj języka korzyści.`
+            lang: language,
+            message: prompt
           })
         });
         const data = await response.json();
         setTip(data.text);
       } catch (e) {
-        setTip("Zastanów się nad skróceniem okresu kredytowania, aby zmniejszyć całkowity koszt odsetek.");
+        setTip(tr(
+          "Zastanów się nad skróceniem okresu kredytowania, aby zmniejszyć całkowity koszt odsetek.",
+          "Erwägen Sie eine kürzere Kreditlaufzeit, um die gesamten Zinskosten deutlich zu senken."
+        ));
       } finally {
         setLoading(false);
       }
     };
     fetchTip();
-  }, [quizData, savedQuizData]);
+  }, [quizData, savedQuizData, language, tr]);
 
   if (loading) {
     return <div className="bg-[#111] border border-[#DC143C]/20 p-4 rounded-xl mt-4 animate-pulse h-24 w-full" />;
@@ -442,7 +487,7 @@ const ExpertTip = ({ quizData, savedQuizData }: { quizData: any, savedQuizData: 
           <Zap className="w-6 h-6 text-[#DC143C]" />
         </div>
         <div>
-          <h4 className="text-[12px] uppercase font-black tracking-widest text-[#DC143C] mb-2">Porada Eksperta AI</h4>
+          <h4 className="text-[12px] uppercase font-black tracking-widest text-[#DC143C] mb-2">{tr('Porada Eksperta AI', 'KI-Expertenrat')}</h4>
           <p className="text-white/90 text-sm leading-relaxed">{tip}</p>
         </div>
       </div>
@@ -467,11 +512,19 @@ export const CURRENCY_MAP: Record<CurrencyCode, CurrencyConfig> = {
   GBP: { code: 'GBP', symbol: '£', rate: 0.198, label: 'GBP (£)', name: 'Funt brytyjski' }
 };
 
+export const getLocalizedCurrencyMap = (lang: Language): Record<CurrencyCode, CurrencyConfig> => ({
+  PLN: { ...CURRENCY_MAP.PLN, name: lang === 'de' ? 'Polnischer Złoty' : 'Złoty polski' },
+  EUR: { ...CURRENCY_MAP.EUR, name: 'Euro' },
+  USD: { ...CURRENCY_MAP.USD, name: lang === 'de' ? 'US-Dollar' : 'Dolar amerykański' },
+  GBP: { ...CURRENCY_MAP.GBP, name: lang === 'de' ? 'Britisches Pfund' : 'Funt brytyjski' }
+});
+
 import { recordCalculationVisit } from '../lib/userSessionState';
 
 export function LoanCalculator() {
   const navigate = useNavigate();
   const { isBrowserMode } = useViewMode();
+  const { language, tr, locale } = useLanguage();
 
   const savedCalcState = useMemo(() => {
     try {
@@ -609,15 +662,15 @@ export function LoanCalculator() {
   // Dynamiczne sprawdzanie czy parametry mają błędy
   const loanErrors = useMemo(() => {
     const errs: string[] = [];
-    if (sliderAmount < 2000) errs.push('Kwota kredytu nie może być niższa niż 2 000 zł');
-    if (sliderAmount > 250000) errs.push('Kwota kredytu przekracza limit 250 000 zł');
-    if (sliderMonths < 6) errs.push('Okres spłaty musi wynosić minimum 6 miesięcy');
-    if (sliderMonths > 120) errs.push('Maksymalny okres spłaty to 120 miesięcy');
+    if (sliderAmount < 2000) errs.push(tr('Kwota kredytu nie może być niższa niż 2 000 zł', 'Der Kreditbetrag darf 2.000 PLN nicht unterschreiten'));
+    if (sliderAmount > 250000) errs.push(tr('Kwota kredytu przekracza limit 250 000 zł', 'Der Kreditbetrag überschreitet das Limit von 250.000 PLN'));
+    if (sliderMonths < 6) errs.push(tr('Okres spłaty musi wynosić minimum 6 miesięcy', 'Die Laufzeit muss mindestens 6 Monate betragen'));
+    if (sliderMonths > 120) errs.push(tr('Maksymalny okres spłaty to 120 miesięcy', 'Die maximale Laufzeit beträgt 120 Monate'));
     if (emailError) errs.push(emailError);
     if (phoneError) errs.push(phoneError);
     if (nameError) errs.push(nameError);
     return errs;
-  }, [sliderAmount, sliderMonths, emailError, phoneError, nameError]);
+  }, [sliderAmount, sliderMonths, emailError, phoneError, nameError, tr]);
 
   const hasLoanErrors = loanErrors.length > 0;
   // Przycisk ponawiania próby jest dostępny TYLKO wtedy, gdy błędy zostały poprawione
@@ -626,7 +679,7 @@ export function LoanCalculator() {
   // Funkcja ponawiania ostatniej próby
   const handleRetryAttempt = () => {
     if (!isLoanErrorFixed) return;
-    const nowTime = new Date().toLocaleTimeString('pl-PL');
+    const nowTime = new Date().toLocaleTimeString(locale);
     setLastAttemptTime(nowTime);
     setLastAttemptProgress(100);
     setHadPreviousErrors(false);
@@ -670,25 +723,40 @@ export function LoanCalculator() {
     const visibleOffers = allOffers.filter(o => !excludedBanks.includes(o.name || ''));
     
     const goalMap: Record<string, string> = {
-      cash: 'Szybka gotówka',
-      consolidation: 'Konsolidacja kredytów',
-      card: 'Karta kredytowa',
-      payoff: 'Spłata zadłużeń',
-      house: 'Kredyt hipoteczny'
+      cash: tr('Szybka gotówka', 'Schnellkredit'),
+      consolidation: tr('Konsolidacja kredytów', 'Kreditumschuldung'),
+      card: tr('Karta kredytowa', 'Kreditkarte'),
+      payoff: tr('Spłata zadłużeń', 'Schuldentilgung'),
+      house: tr('Kredyt hipoteczny', 'Baufinanzierung'),
+      account: tr('Konto bankowe', 'Girokonto'),
+      savings: tr('Oszczędzanie', 'Sparen'),
+      debt: tr('Zmniejsz raty', 'Raten senken'),
+      car: tr('Kredyt samochodowy', 'Autokredit'),
+      business: tr('Kredyt firmowy', 'Geschäftskredit'),
+      insurance: tr('Ubezpieczenia', 'Versicherungen')
     };
 
     let report = `=========================================\n`;
-    report += `   RAPORT FINANSOWY - KREDYT / KONSOLIDACJA\n`;
+    report += language === 'de'
+      ? `   FINANZBERICHT - KREDIT / UMSCHULDUNG\n`
+      : `   RAPORT FINANSOWY - KREDYT / KONSOLIDACJA\n`;
     report += `=========================================\n`;
-    report += `Data wygenerowania: ${new Date().toLocaleDateString('pl-PL')} ${new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}\n`;
-    if (quizData.firstName) report += `Wnioskodawca: ${quizData.firstName}\n`;
+    report += `${tr('Data wygenerowania', 'Erstellungsdatum')}: ${new Date().toLocaleDateString(locale)} ${new Date().toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}\n`;
+    if (quizData.firstName) report += `${tr('Wnioskodawca', 'Antragsteller')}: ${quizData.firstName}\n`;
     report += `\n`;
 
-    report += `--- PARAMETRY SYMULACJI ---\n`;
-    report += `• Cel finansowy: ${goalMap[quizData.goal] || quizData.goal || 'Kredyt'}\n`;
-    report += `• Kwota wnioskowana: ${principal.toLocaleString('pl-PL')} PLN\n`;
-    report += `• Okres spłaty: ${months} miesięcy (${(months / 12).toFixed(1)} lat)\n`;
-    if (quizData.score) report += `• Ocena BIK: ${quizData.score === 'good' ? 'Dobra (bez opóźnień)' : quizData.score === 'medium' ? 'Przeciętna' : 'Wymaga poprawy'}\n`;
+    report += language === 'de' ? `--- SIMULATIONSPARAMETER ---\n` : `--- PARAMETRY SYMULACJI ---\n`;
+    report += `• ${tr('Cel finansowy', 'Finanzierungsziel')}: ${goalMap[quizData.goal] || quizData.goal || tr('Kredyt', 'Kredit')}\n`;
+    report += `• ${tr('Kwota wnioskowana', 'Beantragter Betrag')}: ${principal.toLocaleString(locale)} PLN\n`;
+    report += `• ${tr('Okres spłaty', 'Laufzeit')}: ${months} ${tr('miesięcy', 'Monate')} (${(months / 12).toFixed(1)} ${tr('lat', 'Jahre')})\n`;
+    if (quizData.score) {
+      const scoreLabel = quizData.score === 'good'
+        ? tr('Dobra (bez opóźnień)', 'Gut (keine Verzögerungen)')
+        : (quizData.score === 'mid' || quizData.score === 'medium')
+        ? tr('Przeciętna', 'Durchschnittlich')
+        : tr('Wymaga poprawy', 'Verbesserungsbedarf');
+      report += `• ${tr('Ocena BIK', 'Bonitätsbewertung (BIK)')}: ${scoreLabel}\n`;
+    }
     report += `\n`;
 
     if (aiOffer) {
@@ -698,42 +766,43 @@ export function LoanCalculator() {
       const estimatedPayment = (principal * monthlyRate) / (1 - Math.pow(1 + monthlyRate, -months));
       const totalCost = estimatedPayment * months;
 
-      report += `--- REKOMENDOWANA OFERTA AI ---\n`;
-      report += `• Bank: ${aiOffer.name}\n`;
-      report += `• Oprocentowanie RRSO: ${rrsoStr}\n`;
-      report += `• Szacowana rata miesięczna: ${estimatedPayment.toFixed(2)} PLN/mc\n`;
-      report += `• Całkowity koszt spłaty: ${totalCost.toFixed(2)} PLN\n`;
-      if (aiOffer.description) report += `• Dlaczego ten bank: ${aiOffer.description}\n`;
+      report += language === 'de' ? `--- KI-EMPFOHLENES ANGEBOT ---\n` : `--- REKOMENDOWANA OFERTA AI ---\n`;
+      report += `• ${tr('Bank', 'Bank')}: ${aiOffer.name}\n`;
+      report += `• ${tr('Oprocentowanie RRSO', 'Effektiver Jahreszins')}: ${rrsoStr}\n`;
+      report += `• ${tr('Szacowana rata miesięczna', 'Geschätzte Monatsrate')}: ${estimatedPayment.toFixed(2)} PLN/${tr('mc', 'Monat')}\n`;
+      report += `• ${tr('Całkowity koszt spłaty', 'Gesamtrückzahlung')}: ${totalCost.toFixed(2)} PLN\n`;
+      if (aiOffer.description) report += `• ${tr('Dlaczego ten bank', 'Warum diese Bank')}: ${aiOffer.description}\n`;
       report += `\n`;
     }
 
     if (visibleOffers.length > 0) {
-      report += `--- TOP 3 OFERTY ALTERNATYWNE ---\n`;
+      report += language === 'de' ? `--- TOP 3 ALTERNATIVANGEBOTE ---\n` : `--- TOP 3 OFERTY ALTERNATYWNE ---\n`;
       visibleOffers.slice(0, 3).forEach((offer, idx) => {
         report += `${idx + 1}. ${offer.name}\n`;
         const rrsoVal = (offer as any).rrso;
-        if (rrsoVal) report += `   • RRSO: ${rrsoVal}\n`;
+        if (rrsoVal) report += `   • ${tr('RRSO', 'Eff. Zins')}: ${rrsoVal}\n`;
         if (offer.features && offer.features.length > 0) {
-          report += `   • Cechy: ${offer.features.slice(0, 3).join(', ')}\n`;
+          report += `   • ${tr('Cechy', 'Merkmale')}: ${offer.features.slice(0, 3).join(', ')}\n`;
         }
       });
       report += `\n`;
     }
 
-    report += `--- REKOMENDACJE I KOLEJNE KROKI ---\n`;
-    report += `1. Zweryfikuj wstępną ocenę punktową w BIK.\n`;
-    report += `2. Przygotuj wyciągi bankowe z ostatnich 3 miesięcy.\n`;
-    report += `3. Wyślij raport do Doradcy AI, aby uzyskać dodatkowe porady optymalizacyjne.\n`;
+    report += language === 'de' ? `--- EMPFEHLUNGEN & NÄCHSTE SCHRITTE ---\n` : `--- REKOMENDACJE I KOLEJNE KROKI ---\n`;
+    report += language === 'de'
+      ? `1. Überprüfen Sie Ihre vorläufige Bonitätsbewertung (BIK/SCHUFA).\n2. Bereiten Sie Kontoauszüge der letzten 3 Monate vor.\n3. Senden Sie den Bericht an den KI-Berater für weitere Optimierungstipps.\n`
+      : `1. Zweryfikuj wstępną ocenę punktową w BIK.\n2. Przygotuj wyciągi bankowe z ostatnich 3 miesięcy.\n3. Wyślij raport do Doradcy AI, aby uzyskać dodatkowe porady optymalizacyjne.\n`;
     report += `=========================================\n`;
 
     return report;
   };
 
-  const allPossibleQuestions = getQuizQuestions(quizData);
+  const allPossibleQuestions = getQuizQuestions(quizData, language);
   const currentQuestions = allPossibleQuestions.filter(q => !(q as any).condition || (q as any).condition(quizData));
 
   useEffect(() => {
     saveToLocalStorage('quizData', quizData);
+    notifyPreferencesUpdated();
     if (quizData.rawAmount) {
       setSliderAmount(Number(quizData.rawAmount));
     } else if (quizData.amount) {
@@ -815,13 +884,13 @@ export function LoanCalculator() {
       }));
       recordCalculationVisit({
         route: '/loan',
-        title: 'Kalkulator Kredytu Gotówkowego',
-        badge: 'Kredyt',
-        summary: `${sliderAmount.toLocaleString('pl-PL')} ${selectedCurrency} • ${sliderMonths} mies. • stopa ${sliderRate}%`,
+        title: tr('Kalkulator Kredytu Gotówkowego', 'Ratenkredit-Rechner'),
+        badge: tr('Kredyt', 'Kredit'),
+        summary: `${sliderAmount.toLocaleString(locale)} ${selectedCurrency} • ${sliderMonths} ${tr('mies.', 'Mon.')} • ${tr('stopa', 'Zins')} ${sliderRate}%`,
         updatedAt: Date.now()
       });
     } catch {}
-  }, [step, quizStep, sliderAmount, sliderMonths, sliderRate, selectedCurrency, costBreakdownView]);
+  }, [step, quizStep, sliderAmount, sliderMonths, sliderRate, selectedCurrency, costBreakdownView, tr, locale]);
 
   // Jeśli powracający klient wchodzi na step === 3 (wyniki) a oferty jeszcze nie zostały pobrane w tej sesji
   useEffect(() => {
@@ -913,41 +982,16 @@ export function LoanCalculator() {
     }
   }, [step, shouldFetchOffers, quizData]);
 
-  const handleOpenOffer = (
-    e?: React.MouseEvent,
-    offerId?: string,
-    directUrl?: string
-  ) => {
-    if (e) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-
+  const getLoanOfferHref = (offerId?: string, directUrl?: string) => {
     const cleanId = offerId?.trim();
-    const targetUrl = cleanId
-      ? `/api/go?offerId=${encodeURIComponent(cleanId)}&source=loan`
-      : (directUrl || '/api/go?offerId=revolut-standard&source=loan');
-
-    try {
-      const newTab = window.open(targetUrl, '_blank', 'noopener,noreferrer');
-      if (!newTab || newTab.closed || typeof newTab.closed === 'undefined') {
-        const tempAnchor = document.createElement('a');
-        tempAnchor.href = targetUrl;
-        tempAnchor.target = '_blank';
-        tempAnchor.rel = 'noopener noreferrer';
-        tempAnchor.style.display = 'none';
-        document.body.appendChild(tempAnchor);
-        tempAnchor.click();
-        setTimeout(() => {
-          if (document.body.contains(tempAnchor)) {
-            document.body.removeChild(tempAnchor);
-          }
-        }, 100);
-      }
-    } catch (err) {
-      console.error('Błąd otwierania oferty w nowej karcie:', err);
-      window.open(targetUrl, '_blank');
+    if (cleanId) {
+      return `/api/go?offerId=${encodeURIComponent(cleanId)}&source=loan`;
     }
+    const rawUrl = directUrl?.trim();
+    if (rawUrl && (/^https?:\/\//i.test(rawUrl) || rawUrl.startsWith('/api/go'))) {
+      return rawUrl;
+    }
+    return '/api/go?offerId=revolut-standard&source=loan';
   };
 
   const submitQuiz = async (finalData: Record<string, any>) => {
@@ -979,20 +1023,24 @@ export function LoanCalculator() {
     if (faqAnswers[question]) return;
     setLoadingFaq(question);
     try {
+      const prompt = language === 'de'
+        ? `Antworte kurz und präzise auf Deutsch auf die Frage: ${question}`
+        : `Odpowiedz krótko i konkretnie na pytanie: ${question}`;
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           history: [],
-          message: `Odpowiedz krótko i konkretnie na pytanie: ${question}`
+          lang: language,
+          message: prompt
         })
       });
       if (!response.ok) throw new Error('Network error');
       const data = await response.json();
-      setFaqAnswers(prev => ({ ...prev, [question]: data.text || "Brak odpowiedzi." }));
+      setFaqAnswers(prev => ({ ...prev, [question]: data.text || tr('Brak odpowiedzi.', 'Keine Antwort verfügbar.') }));
     } catch (error) {
       console.error("Error fetching FAQ:", error);
-      setFaqAnswers(prev => ({ ...prev, [question]: "Wystąpił błąd pobierania odpowiedzi." }));
+      setFaqAnswers(prev => ({ ...prev, [question]: tr('Wystąpił błąd pobierania odpowiedzi.', 'Fehler beim Laden der Antwort.') }));
     } finally {
       setLoadingFaq(null);
     }
@@ -1042,7 +1090,7 @@ export function LoanCalculator() {
 
     // Name validation
     if (!quizData.firstName || quizData.firstName.trim().length < 2) {
-      setNameError('Imię jest wymagane');
+      setNameError(tr('Imię jest wymagane', 'Vorname ist erforderlich'));
       hasError = true;
     }
 
@@ -1064,11 +1112,12 @@ export function LoanCalculator() {
     const yearlyPayment = monthlyPayment * 12;
     const yearlyInterest = totalInterest / Math.max(1, months / 12);
 
-    const currCfg = CURRENCY_MAP[selectedCurrency] || CURRENCY_MAP.PLN;
+    const localizedCurrencyMap = getLocalizedCurrencyMap(language);
+    const currCfg = localizedCurrencyMap[selectedCurrency] || localizedCurrencyMap.PLN;
 
     const formatMoney = (valInPln: number, withSymbol: boolean = true) => {
       const converted = Math.round(valInPln * currCfg.rate);
-      const str = converted.toLocaleString('pl-PL');
+      const str = converted.toLocaleString(locale);
       return withSymbol ? `${str} ${currCfg.symbol}` : str;
     };
 
@@ -1107,7 +1156,7 @@ export function LoanCalculator() {
     amortizationLineData.push({
       month: 0,
       label: 'Start',
-      periodLabel: 'Miesiąc 0 (Wypłata środków)',
+      periodLabel: tr('Miesiąc 0 (Wypłata środków)', 'Monat 0 (Auszahlung)'),
       remainingPrincipal: Math.round(principal * currCfg.rate),
       principalPaidCum: 0,
       interestPaidCum: 0,
@@ -1128,8 +1177,8 @@ export function LoanCalculator() {
       if (m % sampleStep === 0 || m === safeMonths) {
         amortizationLineData.push({
           month: m,
-          label: m % 12 === 0 ? `R.${m / 12}` : `M${m}`,
-          periodLabel: `Miesiąc ${m} (Rok ${Math.ceil(m / 12)})`,
+          label: m % 12 === 0 ? `${tr('R', 'J')}.${m / 12}` : `M${m}`,
+          periodLabel: tr(`Miesiąc ${m} (Rok ${Math.ceil(m / 12)})`, `Monat ${m} (Jahr ${Math.ceil(m / 12)})`),
           remainingPrincipal: Math.round(lineRemaining * currCfg.rate),
           principalPaidCum: Math.round(Math.min(principal, lineCumPrincipal) * currCfg.rate),
           interestPaidCum: Math.round(lineCumInterest * currCfg.rate),
@@ -1143,29 +1192,29 @@ export function LoanCalculator() {
     const generatePdf = () => {
       const doc = new jsPDF();
       doc.setFontSize(18);
-      doc.text("Podsumowanie Raportu Finansowego", 20, 20);
+      doc.text(tr("Podsumowanie Raportu Finansowego", "Zusammenfassung des Finanzberichts"), 20, 20);
       
       doc.setFontSize(12);
-      doc.text(`Cel: ${quizData.goal}`, 20, 35);
-      doc.text(`Szacowana kwota: ${formatMoney(principal)} (${currCfg.code})`, 20, 42);
-      doc.text(`Okres spłaty: ${months} miesiecy`, 20, 49);
-      doc.text(`Szacowana rata: ${formatMoney(monthlyPayment)} / mc`, 20, 56);
-      doc.text(`Calkowity koszt odsetek: ${formatMoney(totalInterest)}`, 20, 63);
+      doc.text(`${tr('Cel', 'Ziel')}: ${quizData.goal}`, 20, 35);
+      doc.text(`${tr('Szacowana kwota', 'Geschätzter Betrag')}: ${formatMoney(principal)} (${currCfg.code})`, 20, 42);
+      doc.text(`${tr('Okres splaty', 'Laufzeit')}: ${months} ${tr('miesiecy', 'Monate')}`, 20, 49);
+      doc.text(`${tr('Szacowana rata', 'Geschätzte Rate')}: ${formatMoney(monthlyPayment)} / ${tr('mc', 'Monat')}`, 20, 56);
+      doc.text(`${tr('Calkowity koszt odsetek', 'Gesamte Zinskosten')}: ${formatMoney(totalInterest)}`, 20, 63);
 
       doc.setFontSize(14);
-      doc.text("Najlepsze dopasowane wyliczenia:", 20, 75);
+      doc.text(tr("Najlepsze dopasowane wyliczenia:", "Beste passende Berechnungen:"), 20, 75);
       
       doc.setFontSize(12);
       let yPos = 85;
       if (aiOffer) {
-        doc.text(`[REKOMENDACJA AI] ${aiOffer.name}`, 20, yPos);
+        doc.text(`[${tr('REKOMENDACJA AI', 'KI-EMPFEHLUNG')}] ${aiOffer.name}`, 20, yPos);
         doc.setFontSize(10);
         const rrsoStr = aiOffer.rrso || "9.8%";
         
-        doc.text(`RRSO: ${rrsoStr} | Szacowana rata: ${formatMoney(monthlyPayment)}/mc`, 20, yPos + 7);
-        doc.text(`Calkowity koszt: ${formatMoney(totalPayment)}`, 20, yPos + 14);
+        doc.text(`${tr('RRSO', 'Eff. Zins')}: ${rrsoStr} | ${tr('Szacowana rata', 'Geschätzte Rate')}: ${formatMoney(monthlyPayment)}/${tr('mc', 'Monat')}`, 20, yPos + 7);
+        doc.text(`${tr('Calkowity koszt', 'Gesamtkosten')}: ${formatMoney(totalPayment)}`, 20, yPos + 14);
         
-        const splitDescription = doc.splitTextToSize(`Powod: ${aiOffer.description}`, 170);
+        const splitDescription = doc.splitTextToSize(`${tr('Powod', 'Begründung')}: ${aiOffer.description}`, 170);
         doc.text(splitDescription, 20, yPos + 21);
         doc.setFontSize(12);
         yPos += 25 + (splitDescription.length * 4);
@@ -1179,7 +1228,7 @@ export function LoanCalculator() {
         doc.text(`${idx + 1}. ${offer.name}`, 20, yPos);
         doc.setFontSize(10);
         if (offer.features && offer.features.length > 0) {
-          const splitAttr = doc.splitTextToSize(`Cechy: ${offer.features.slice(0, 4).join(', ')}`, 170);
+          const splitAttr = doc.splitTextToSize(`${tr('Cechy', 'Merkmale')}: ${offer.features.slice(0, 4).join(', ')}`, 170);
           doc.text(splitAttr, 20, yPos + 7);
           yPos += (splitAttr.length * 4);
         }
@@ -1187,7 +1236,7 @@ export function LoanCalculator() {
         yPos += 15;
       });
 
-      doc.save("raport_finansowy.pdf");
+      doc.save(tr("raport_finansowy.pdf", "finanzbericht.pdf"));
     };
     
     const currentBestOffer = visibleOffers.length > 0 ? visibleOffers[0] : null;
@@ -1200,22 +1249,22 @@ export function LoanCalculator() {
             className="absolute top-0 left-4 flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold transition-all group"
           >
             <ArrowLeft className="w-4 h-4 text-[#DC143C] group-hover:-translate-x-1 transition-transform" />
-            <span>Wstecz</span>
+            <span>{tr('Wstecz', 'Zurück')}</span>
           </motion.button>
           <HelpCircle className="w-12 h-12 text-white/20 mb-2" />
-          <h3 className="text-lg font-bold text-white uppercase">Brak dostępnych ofert</h3>
-          <p className="text-white/60 text-sm">Przepraszamy, w tej chwili nie znaleźliśmy ofert dopasowanych do Twojego profilu. Spróbuj zmienić parametry wyszukiwania.</p>
+          <h3 className="text-lg font-bold text-white uppercase">{tr('Brak dostępnych ofert', 'Keine Angebote verfügbar')}</h3>
+          <p className="text-white/60 text-sm">{tr('Przepraszamy, w tej chwili nie znaleźliśmy ofert dopasowanych do Twojego profilu. Spróbuj zmienić parametry wyszukiwania.', 'Entschuldigung, wir konnten derzeit keine passenden Angebote für Ihr Profil finden. Bitte ändern Sie Ihre Suchparameter.')}</p>
           <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} transition={{ type: "spring", stiffness: 400, damping: 17 }} onClick={reset} className="w-full py-4 bg-[#DC143C] text-white font-bold rounded-xl uppercase tracking-widest mt-4">
-            Spróbuj ponownie
+            {tr('Spróbuj ponownie', 'Erneut versuchen')}
           </motion.button>
         </div>
       );
     }
 
     const chartData = [
-      ...(aiOffer ? [{ name: aiOffer.name || 'AI Rekomendacja', match: 98 }] : []),
+      ...(aiOffer ? [{ name: aiOffer.name || tr('AI Rekomendacja', 'KI-Empfehlung'), match: 98 }] : []),
       ...visibleOffers.slice(0, aiOffer ? 3 : 4).map((offer, index) => ({
-        name: offer.name || `Oferta ${index + 1}`,
+        name: offer.name || `${tr('Oferta', 'Angebot')} ${index + 1}`,
         match: Math.max(70, 92 - index * 8 + Math.floor(Math.random() * 5)),
       }))
     ];
@@ -1226,26 +1275,26 @@ export function LoanCalculator() {
           <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} transition={{ type: "spring", stiffness: 400, damping: 17 }} 
             onClick={reset} 
             className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-zinc-900/90 hover:bg-[#DC143C]/20 border border-white/20 hover:border-[#DC143C]/50 text-white text-xs font-bold transition-all shadow-md group cursor-pointer"
-            title="Wróć do nowej kalkulacji"
+            title={tr('Wróć do nowej kalkulacji', 'Zurück zur neuen Berechnung')}
           >
             <ArrowLeft className="w-4 h-4 text-[#DC143C] group-hover:-translate-x-1 transition-transform" />
-            <span>Wstecz / Nowa kalkulacja</span>
+            <span>{tr('Wstecz / Nowa kalkulacja', 'Zurück / Neue Berechnung')}</span>
           </motion.button>
 
           <div className="flex items-center gap-2 flex-wrap">
             {visibleOffers.length > 0 && (
                <button onClick={() => setShowReportModal(true)} className="flex items-center gap-1 text-[10px] uppercase font-black tracking-widest text-[#DC143C] hover:text-white transition-colors bg-[#DC143C]/10 px-3 py-1.5 rounded-full border border-[#DC143C]/30 shadow-[0_0_10px_rgba(220,20,60,0.2)] cursor-pointer">
-                 <FileText className="w-3 h-3 text-[#DC143C]" /> Raport Tekstowy
+                 <FileText className="w-3 h-3 text-[#DC143C]" /> {tr('Raport Tekstowy', 'Textbericht')}
                </button>
             )}
           {visibleOffers.length > 0 && (
              <button onClick={saveSimulation} className="flex items-center gap-1 text-[10px] uppercase font-black tracking-widest text-white hover:text-[#DC143C] transition-colors bg-white/5 px-3 py-1.5 rounded-full border border-white/10 cursor-pointer">
-               <Bookmark className="w-3 h-3" /> Zapisz
+               <Bookmark className="w-3 h-3" /> {tr('Zapisz', 'Speichern')}
              </button>
           )}
           {savedSimulation && (
              <button onClick={() => setShowSavedComparison(true)} className="flex items-center gap-1 text-[10px] uppercase font-black tracking-widest text-[#DC143C] hover:text-white transition-colors bg-[#DC143C]/10 px-3 py-1.5 rounded-full border border-[#DC143C]/20 cursor-pointer">
-               <ArrowLeftRight className="w-3 h-3" /> Porównaj z zapisaną
+               <ArrowLeftRight className="w-3 h-3" /> {tr('Porównaj z zapisaną', 'Mit gespeichertem vergleichen')}
              </button>
           )}
           {visibleOffers.length > 0 && (
@@ -1255,7 +1304,7 @@ export function LoanCalculator() {
           )}
           {visibleOffers.length > 0 && (
             <button onClick={() => { setFilterBank(''); setShowFilterModal(true); }} className="text-[10px] uppercase font-black tracking-widest text-[#DC143C] hover:text-white transition-colors bg-[#DC143C]/5 px-3 py-1 rounded-full border border-[#DC143C]/20 cursor-pointer">
-              Filtruj Wyniki
+              {tr('Filtruj Wyniki', 'Ergebnisse filtern')}
             </button>
           )}
           </div>
@@ -1266,7 +1315,7 @@ export function LoanCalculator() {
             <div className="flex items-center gap-2">
               <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
               <span>
-                Przywrócono Twoje ostatnie obliczenia kredytowe z poprzedniej wizyty
+                {tr('Przywrócono Twoje ostatnie obliczenia kredytowe z poprzedniej wizyty', 'Ihre letzten Kreditberechnungen vom vorherigen Besuch wurden wiederhergestellt')}
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -1274,12 +1323,12 @@ export function LoanCalculator() {
                 onClick={handleResetLoanDefaults}
                 className="text-[11px] font-bold text-zinc-300 hover:text-white underline cursor-pointer"
               >
-                Resetuj do domyślnych
+                {tr('Resetuj do domyślnych', 'Auf Standard zurücksetzen')}
               </button>
               <button
                 onClick={() => setShowRestoredNotice(false)}
                 className="text-zinc-400 hover:text-white text-xs px-1 cursor-pointer"
-                title="Ukryj"
+                title={tr('Ukryj', 'Ausblenden')}
               >
                 ✕
               </button>
@@ -1299,14 +1348,14 @@ export function LoanCalculator() {
                   <SlidersHorizontal size={14} />
                 </span>
                 <span className="text-[11px] font-bold text-[#DC143C] uppercase tracking-wider">
-                  Wykres Liniowy Harmonogramu Spłat (Recharts)
+                  {tr('Wykres Liniowy Harmonogramu Spłat (Recharts)', 'Liniendiagramm des Tilgungsplans (Recharts)')}
                 </span>
               </div>
               <h3 className="text-lg sm:text-xl font-black text-white tracking-tight flex items-center gap-2">
-                Harmonogram spłat kredytu – symulacja w czasie rzeczywistym
+                {tr('Harmonogram spłat kredytu – symulacja w czasie rzeczywistym', 'Kredit-Tilgungsplan – Echtzeit-Simulation')}
               </h3>
               <p className="text-xs text-zinc-400 mt-0.5">
-                Przesuwaj suwaki poniżej: wykres liniowy, rata oraz całkowity koszt przeliczają się natychmiast na żywo.
+                {tr('Przesuwaj suwaki poniżej: wykres liniowy, rata oraz całkowity koszt przeliczają się natychmiast na żywo.', 'Verschieben Sie die Regler unten: Liniendiagramm, Rate und Gesamtkosten werden sofort live neu berechnet.')}
               </p>
             </div>
 
@@ -1334,7 +1383,7 @@ export function LoanCalculator() {
                       : 'text-zinc-400 hover:text-white hover:bg-white/[0.06]'
                   }`}
                 >
-                  Krzywa Salda & Spłaty
+                  {tr('Krzywa Salda & Spłaty', 'Saldo- & Tilgungskurve')}
                 </button>
                 <button
                   onClick={() => setChartMetricMode('monthly')}
@@ -1344,7 +1393,7 @@ export function LoanCalculator() {
                       : 'text-zinc-400 hover:text-white hover:bg-white/[0.06]'
                   }`}
                 >
-                  Część Raty (Kapitał/Odsetki)
+                  {tr('Część Raty (Kapitał/Odsetki)', 'Ratenanteil (Tilgung/Zins)')}
                 </button>
               </div>
             </div>
@@ -1357,7 +1406,7 @@ export function LoanCalculator() {
               <div className="flex justify-between items-center text-xs">
                 <label htmlFor="loan-calc-amount-slider" className="font-semibold text-zinc-300 flex items-center gap-1.5">
                   <Banknote size={14} className="text-[#DC143C]" />
-                  Kwota kredytu:
+                  {tr('Kwota kredytu:', 'Kreditbetrag:')}
                 </label>
                 <span className="font-mono font-bold text-white text-sm bg-white/5 px-2 py-0.5 rounded border border-white/10">
                   <AnimatedNumber value={Math.round(sliderAmount * currCfg.rate)} /> {currCfg.symbol}
@@ -1374,8 +1423,8 @@ export function LoanCalculator() {
                 className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-[#DC143C] glow-slider transition-all"
               />
               <div className="flex justify-between text-[10px] text-zinc-500 font-mono">
-                <span>2 000 {currCfg.symbol}</span>
-                <span>250 000 {currCfg.symbol}</span>
+                <span>{(2000).toLocaleString(locale)} {currCfg.symbol}</span>
+                <span>{(250000).toLocaleString(locale)} {currCfg.symbol}</span>
               </div>
               {/* Quick amount presets */}
               <div className="flex items-center gap-1 pt-1 flex-wrap">
@@ -1400,10 +1449,10 @@ export function LoanCalculator() {
               <div className="flex justify-between items-center text-xs">
                 <label htmlFor="loan-calc-period-slider" className="font-semibold text-zinc-300 flex items-center gap-1.5">
                   <Calendar size={14} className="text-[#DC143C]" />
-                  Okres spłaty:
+                  {tr('Okres spłaty:', 'Laufzeit:')}
                 </label>
                 <span className="font-mono font-bold text-white text-sm bg-white/5 px-2 py-0.5 rounded border border-white/10">
-                  {sliderMonths} mc <span className="text-[10px] text-zinc-400 font-normal">({(sliderMonths / 12).toFixed(1)} l.)</span>
+                  {sliderMonths} {tr('mc', 'Mon.')} <span className="text-[10px] text-zinc-400 font-normal">({(sliderMonths / 12).toFixed(1)} {tr('l.', 'J.')})</span>
                 </span>
               </div>
               <input
@@ -1417,8 +1466,8 @@ export function LoanCalculator() {
                 className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-[#DC143C] glow-slider transition-all"
               />
               <div className="flex justify-between text-[10px] text-zinc-500 font-mono">
-                <span>6 mies. (0.5 r.)</span>
-                <span>120 mies. (10 lat)</span>
+                <span>6 {tr('mies. (0.5 r.)', 'Mon. (0,5 J.)')}</span>
+                <span>120 {tr('mies. (10 lat)', 'Mon. (10 Jahre)')}</span>
               </div>
               {/* Quick period presets */}
               <div className="flex items-center gap-1 pt-1 flex-wrap">
@@ -1432,7 +1481,7 @@ export function LoanCalculator() {
                         : 'bg-white/5 text-zinc-400 hover:text-white hover:bg-white/10'
                     }`}
                   >
-                    {m / 12 >= 1 ? `${m / 12}l.` : `${m}m`}
+                    {m / 12 >= 1 ? `${m / 12}${tr('l.', 'J.')}` : `${m}m`}
                   </button>
                 ))}
               </div>
@@ -1443,7 +1492,7 @@ export function LoanCalculator() {
               <div className="flex justify-between items-center text-xs">
                 <label htmlFor="loan-calc-rate-slider" className="font-semibold text-zinc-300 flex items-center gap-1.5">
                   <Percent size={14} className="text-[#DC143C]" />
-                  Oprocentowanie / RRSO:
+                  {tr('Oprocentowanie / RRSO:', 'Zinssatz / Eff. Jahreszins:')}
                 </label>
                 <span className="font-mono font-bold text-[#DC143C] text-sm bg-[#DC143C]/10 px-2 py-0.5 rounded border border-[#DC143C]/30">
                   {sliderRate.toFixed(1)}%
@@ -1460,14 +1509,14 @@ export function LoanCalculator() {
                 className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-[#DC143C] glow-slider transition-all"
               />
               <div className="flex justify-between text-[10px] text-zinc-500 font-mono">
-                <span>4.0% (Niskie)</span>
-                <span>20.0% (Maks.)</span>
+                <span>4.0% ({tr('Niskie', 'Niedrig')})</span>
+                <span>20.0% ({tr('Maks.', 'Max.')})</span>
               </div>
               {/* Quick rate presets */}
               <div className="flex items-center gap-1 pt-1 flex-wrap">
                 {[
                   { label: '6.9%', val: 6.9 },
-                  { label: '9.8% (śr.)', val: 9.8 },
+                  { label: tr('9.8% (śr.)', '9.8% (Ø)'), val: 9.8 },
                   { label: '12.5%', val: 12.5 },
                   { label: '16.9%', val: 16.9 }
                 ].map((r) => (
@@ -1492,10 +1541,12 @@ export function LoanCalculator() {
             <div className="flex items-center justify-between mb-2 px-1 text-[11px] text-zinc-400">
               <span className="font-medium flex items-center gap-1.5">
                 <TrendingUp size={13} className="text-[#DC143C]" />
-                {chartMetricMode === 'balance' ? 'Krzywa spłaty kapitału i narastania odsetek' : 'Miesięczny rozkład raty: część kapitałowa vs odsetkowa'}
+                {chartMetricMode === 'balance'
+                  ? tr('Krzywa spłaty kapitału i narastania odsetek', 'Tilgungskurve und Zinsentwicklung')
+                  : tr('Miesięczny rozkład raty: część kapitałowa vs odsetkowa', 'Monatliche Ratenaufteilung: Tilgungs- vs. Zinsanteil')}
               </span>
               <span className="font-mono text-[10px] text-zinc-500">
-                Zakres osi X: 0 – {months} mies.
+                {tr('Zakres osi X:', 'X-Achsen-Bereich:')} 0 – {months} {tr('mies.', 'Mon.')}
               </span>
             </div>
 
@@ -1528,7 +1579,7 @@ export function LoanCalculator() {
                   itemStyle={{ fontSize: '11px', padding: '1px 0' }}
                   labelStyle={{ color: '#fff', fontWeight: 'bold', fontSize: '11px', marginBottom: '6px' }}
                   formatter={(value: number, name: string) => [
-                    `${value.toLocaleString('pl-PL')} ${currCfg.symbol}`, 
+                    `${value.toLocaleString(locale)} ${currCfg.symbol}`, 
                     name
                   ]}
                   labelFormatter={(label, payload) => {
@@ -1546,7 +1597,7 @@ export function LoanCalculator() {
                     <Line 
                       type="monotone" 
                       dataKey="remainingPrincipal" 
-                      name="Pozostały kapitał do spłaty" 
+                      name={tr('Pozostały kapitał do spłaty', 'Verbleibende Restschuld')} 
                       stroke="#DC143C" 
                       strokeWidth={3} 
                       dot={false}
@@ -1555,7 +1606,7 @@ export function LoanCalculator() {
                     <Line 
                       type="monotone" 
                       dataKey="principalPaidCum" 
-                      name="Spłacony kapitał łącznie" 
+                      name={tr('Spłacony kapitał łącznie', 'Getilgtes Kapital gesamt')} 
                       stroke="#10B981" 
                       strokeWidth={2.5} 
                       dot={false}
@@ -1564,7 +1615,7 @@ export function LoanCalculator() {
                     <Line 
                       type="monotone" 
                       dataKey="interestPaidCum" 
-                      name="Skumulowane odsetki" 
+                      name={tr('Skumulowane odsetki', 'Kumulierte Zinsen')} 
                       stroke="#F59E0B" 
                       strokeWidth={2} 
                       strokeDasharray="4 4" 
@@ -1577,7 +1628,7 @@ export function LoanCalculator() {
                     <Line 
                       type="monotone" 
                       dataKey="monthlyPayment" 
-                      name="Rata miesięczna łączna" 
+                      name={tr('Rata miesięczna łączna', 'Monatsrate gesamt')} 
                       stroke="#FFFFFF" 
                       strokeWidth={2.5} 
                       dot={false}
@@ -1586,7 +1637,7 @@ export function LoanCalculator() {
                     <Line 
                       type="monotone" 
                       dataKey="monthlyPrincipal" 
-                      name="Część kapitałowa raty" 
+                      name={tr('Część kapitałowa raty', 'Tilgungsanteil')} 
                       stroke="#10B981" 
                       strokeWidth={2} 
                       dot={false}
@@ -1595,7 +1646,7 @@ export function LoanCalculator() {
                     <Line 
                       type="monotone" 
                       dataKey="monthlyInterest" 
-                      name="Część odsetkowa raty" 
+                      name={tr('Część odsetkowa raty', 'Zinsanteil')} 
                       stroke="#DC143C" 
                       strokeWidth={2} 
                       dot={false}
@@ -1610,27 +1661,27 @@ export function LoanCalculator() {
           {/* Real-Time Live KPI Summary Ribbon */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
             <div className="p-3 rounded-xl bg-black/40 border border-white/[0.05]">
-              <span className="text-[10px] text-zinc-400 uppercase tracking-wider block">Szacunkowa rata</span>
+              <span className="text-[10px] text-zinc-400 uppercase tracking-wider block">{tr('Szacunkowa rata', 'Geschätzte Rate')}</span>
               <div className="text-base sm:text-lg font-black text-white font-mono mt-0.5">
-                <AnimatedNumber value={Math.round(monthlyPayment * currCfg.rate)} /> {currCfg.symbol} <span className="text-[10px] font-sans text-zinc-400">/ mc</span>
+                <AnimatedNumber value={Math.round(monthlyPayment * currCfg.rate)} /> {currCfg.symbol} <span className="text-[10px] font-sans text-zinc-400">/ {tr('mc', 'Mon.')}</span>
               </div>
             </div>
             <div className="p-3 rounded-xl bg-[#DC143C]/10 border border-[#DC143C]/20">
-              <span className="text-[10px] text-[#DC143C] uppercase tracking-wider block">Łączne odsetki</span>
+              <span className="text-[10px] text-[#DC143C] uppercase tracking-wider block">{tr('Łączne odsetki', 'Gesamtzinsen')}</span>
               <div className="text-base sm:text-lg font-black text-white font-mono mt-0.5">
                 <AnimatedNumber value={Math.round(totalInterest * currCfg.rate)} /> {currCfg.symbol}
               </div>
             </div>
             <div className="p-3 rounded-xl bg-black/40 border border-white/[0.05]">
-              <span className="text-[10px] text-zinc-400 uppercase tracking-wider block">Całkowita spłata</span>
+              <span className="text-[10px] text-zinc-400 uppercase tracking-wider block">{tr('Całkowita spłata', 'Gesamtrückzahlung')}</span>
               <div className="text-base sm:text-lg font-black text-white font-mono mt-0.5">
                 <AnimatedNumber value={Math.round(totalPayment * currCfg.rate)} /> {currCfg.symbol}
               </div>
             </div>
             <div className="p-3 rounded-xl bg-black/40 border border-white/[0.05]">
-              <span className="text-[10px] text-zinc-400 uppercase tracking-wider block">Koszt kredytu</span>
+              <span className="text-[10px] text-zinc-400 uppercase tracking-wider block">{tr('Koszt kredytu', 'Kreditkosten')}</span>
               <div className="text-base sm:text-lg font-black text-[#F59E0B] font-mono mt-0.5">
-                {principal > 0 ? ((totalInterest / principal) * 100).toFixed(1) : '0'}% <span className="text-[10px] font-sans text-zinc-400">kwoty</span>
+                {principal > 0 ? ((totalInterest / principal) * 100).toFixed(1) : '0'}% <span className="text-[10px] font-sans text-zinc-400">{tr('kwoty', 'des Betrags')}</span>
               </div>
             </div>
           </div>
@@ -1647,14 +1698,14 @@ export function LoanCalculator() {
                   <Percent size={13} />
                 </span>
                 <span className="text-[11px] font-bold text-[#DC143C] uppercase tracking-wider">
-                  Kalkulacja Odsetek & Kosztów Kredytu
+                  {tr('Kalkulacja Odsetek & Kosztów Kredytu', 'Zins- & Kreditkostenberechnung')}
                 </span>
               </div>
               <h3 className="text-lg sm:text-xl font-black text-white tracking-tight">
-                Rozbicie kosztu finansowania
+                {tr('Rozbicie kosztu finansowania', 'Aufschlüsselung der Finanzierungskosten')}
               </h3>
               <p className="text-xs text-zinc-400 mt-0.5">
-                Przełączaj walutę oraz ujęcie miesięczne, roczne i całkowite.
+                {tr('Przełączaj walutę oraz ujęcie miesięczne, roczne i całkowite.', 'Wechseln Sie zwischen Währung sowie monatlicher, jährlicher und Gesamtansicht.')}
               </p>
             </div>
 
@@ -1662,8 +1713,8 @@ export function LoanCalculator() {
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2.5">
               {/* Currency pills */}
               <div className="flex items-center gap-1 bg-black/50 p-1 rounded-xl border border-white/[0.08]">
-                {(Object.keys(CURRENCY_MAP) as CurrencyCode[]).map((cCode) => {
-                  const item = CURRENCY_MAP[cCode];
+                {(Object.keys(localizedCurrencyMap) as CurrencyCode[]).map((cCode) => {
+                  const item = localizedCurrencyMap[cCode];
                   const isActive = selectedCurrency === cCode;
                   return (
                     <button
@@ -1692,7 +1743,7 @@ export function LoanCalculator() {
                       : 'text-zinc-400 hover:text-white hover:bg-white/[0.06]'
                   }`}
                 >
-                  Miesięcznie
+                  {tr('Miesięcznie', 'Monatlich')}
                 </button>
                 <button
                   onClick={() => setCostBreakdownView('yearly')}
@@ -1702,7 +1753,7 @@ export function LoanCalculator() {
                       : 'text-zinc-400 hover:text-white hover:bg-white/[0.06]'
                   }`}
                 >
-                  Rocznie
+                  {tr('Rocznie', 'Jährlich')}
                 </button>
                 <button
                   onClick={() => setCostBreakdownView('total')}
@@ -1712,7 +1763,7 @@ export function LoanCalculator() {
                       : 'text-zinc-400 hover:text-white hover:bg-white/[0.06]'
                   }`}
                 >
-                  Całkowicie
+                  {tr('Całkowicie', 'Gesamt')}
                 </button>
               </div>
             </div>
@@ -1722,18 +1773,22 @@ export function LoanCalculator() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-5 pb-5">
             <div className="p-4 rounded-xl bg-black/40 border border-white/[0.06] flex flex-col justify-between">
               <span className="text-[10px] text-zinc-400 uppercase font-semibold tracking-wider">
-                {costBreakdownView === 'monthly' ? 'Rata miesięczna łączna' : costBreakdownView === 'yearly' ? 'Roczna suma rat' : 'Całkowita kwota spłaty'}
+                {costBreakdownView === 'monthly'
+                  ? tr('Rata miesięczna łączna', 'Gesamte Monatsrate')
+                  : costBreakdownView === 'yearly'
+                  ? tr('Roczna suma rat', 'Jährliche Ratensumme')
+                  : tr('Całkowita kwota spłaty', 'Gesamtrückzahlung')}
               </span>
               <div className="text-xl sm:text-2xl font-black text-white mt-1.5 font-mono">
                 {costBreakdownView === 'monthly' ? (
                   <>
                     <AnimatedNumber value={Math.round(monthlyPayment * currCfg.rate)} />
-                    <span className="text-xs text-zinc-400 font-normal"> {currCfg.symbol} / mc</span>
+                    <span className="text-xs text-zinc-400 font-normal"> {currCfg.symbol} / {tr('mc', 'Mon.')}</span>
                   </>
                 ) : costBreakdownView === 'yearly' ? (
                   <>
                     <AnimatedNumber value={Math.round(yearlyPayment * currCfg.rate)} />
-                    <span className="text-xs text-zinc-400 font-normal"> {currCfg.symbol} / rok</span>
+                    <span className="text-xs text-zinc-400 font-normal"> {currCfg.symbol} / {tr('rok', 'Jahr')}</span>
                   </>
                 ) : (
                   <>
@@ -1742,24 +1797,28 @@ export function LoanCalculator() {
                   </>
                 )}
               </div>
-              <span className="text-[10px] text-zinc-500 mt-1">Kapitał + odsetki łącznie</span>
+              <span className="text-[10px] text-zinc-500 mt-1">{tr('Kapitał + odsetki łącznie', 'Kapital + Zinsen gesamt')}</span>
             </div>
 
             <div className="p-4 rounded-xl bg-[#DC143C]/10 border border-[#DC143C]/20 flex flex-col justify-between">
               <span className="text-[10px] text-[#DC143C] uppercase font-semibold tracking-wider flex items-center gap-1">
                 <Percent size={11} />
-                {costBreakdownView === 'monthly' ? 'Koszt odsetek / miesiąc' : costBreakdownView === 'yearly' ? 'Roczny koszt odsetek' : 'Całkowity koszt odsetek'}
+                {costBreakdownView === 'monthly'
+                  ? tr('Koszt odsetek / miesiąc', 'Zinskosten / Monat')
+                  : costBreakdownView === 'yearly'
+                  ? tr('Roczny koszt odsetek', 'Jährliche Zinskosten')
+                  : tr('Całkowity koszt odsetek', 'Gesamte Zinskosten')}
               </span>
               <div className="text-xl sm:text-2xl font-black text-white mt-1.5 font-mono">
                 {costBreakdownView === 'monthly' ? (
                   <>
                     <AnimatedNumber value={Math.round((totalInterest / months) * currCfg.rate)} />
-                    <span className="text-xs text-zinc-400 font-normal"> {currCfg.symbol} / mc</span>
+                    <span className="text-xs text-zinc-400 font-normal"> {currCfg.symbol} / {tr('mc', 'Mon.')}</span>
                   </>
                 ) : costBreakdownView === 'yearly' ? (
                   <>
                     <AnimatedNumber value={Math.round(yearlyInterest * currCfg.rate)} />
-                    <span className="text-xs text-zinc-400 font-normal"> {currCfg.symbol} / rok</span>
+                    <span className="text-xs text-zinc-400 font-normal"> {currCfg.symbol} / {tr('rok', 'Jahr')}</span>
                   </>
                 ) : (
                   <>
@@ -1768,23 +1827,27 @@ export function LoanCalculator() {
                   </>
                 )}
               </div>
-              <span className="text-[10px] text-zinc-400 mt-1">Średni koszt długu (~9.8%)</span>
+              <span className="text-[10px] text-zinc-400 mt-1">{tr('Średni koszt długu (~9.8%)', 'Durchschnittliche Kreditkosten (~9,8%)')}</span>
             </div>
 
             <div className="p-4 rounded-xl bg-black/40 border border-white/[0.06] flex flex-col justify-between">
               <span className="text-[10px] text-zinc-400 uppercase font-semibold tracking-wider">
-                {costBreakdownView === 'monthly' ? 'Część kapitałowa / mc' : costBreakdownView === 'yearly' ? 'Roczny kapitał' : 'Wypłacony kapitał netto'}
+                {costBreakdownView === 'monthly'
+                  ? tr('Część kapitałowa / mc', 'Tilgungsanteil / Mon.')
+                  : costBreakdownView === 'yearly'
+                  ? tr('Roczny kapitał', 'Jährliche Tilgung')
+                  : tr('Wypłacony kapitał netto', 'Ausgezahlter Nettobetrag')}
               </span>
               <div className="text-xl sm:text-2xl font-black text-white mt-1.5 font-mono">
                 {costBreakdownView === 'monthly' ? (
                   <>
                     <AnimatedNumber value={Math.round((principal / months) * currCfg.rate)} />
-                    <span className="text-xs text-zinc-400 font-normal"> {currCfg.symbol} / mc</span>
+                    <span className="text-xs text-zinc-400 font-normal"> {currCfg.symbol} / {tr('mc', 'Mon.')}</span>
                   </>
                 ) : costBreakdownView === 'yearly' ? (
                   <>
                     <AnimatedNumber value={Math.round((principal / Math.max(1, months / 12)) * currCfg.rate)} />
-                    <span className="text-xs text-zinc-400 font-normal"> {currCfg.symbol} / rok</span>
+                    <span className="text-xs text-zinc-400 font-normal"> {currCfg.symbol} / {tr('rok', 'Jahr')}</span>
                   </>
                 ) : (
                   <>
@@ -1793,7 +1856,7 @@ export function LoanCalculator() {
                   </>
                 )}
               </div>
-              <span className="text-[10px] text-zinc-500 mt-1">Środki trafiające do dyspozycji</span>
+              <span className="text-[10px] text-zinc-500 mt-1">{tr('Środki trafiające do dyspozycji', 'Frei verfügbarer Auszahlungsbetrag')}</span>
             </div>
           </div>
 
@@ -1802,12 +1865,12 @@ export function LoanCalculator() {
             <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 text-xs">
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-zinc-400"></span>
-                <span className="text-zinc-300 font-medium">Kapitał pożyczki:</span>
+                <span className="text-zinc-300 font-medium">{tr('Kapitał pożyczki:', 'Nettokreditbetrag:')}</span>
                 <span className="text-white font-mono font-bold">{Math.round((principal / totalPayment) * 100)}% ({formatMoney(principal)})</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-[#DC143C]"></span>
-                <span className="text-zinc-300 font-medium">Koszt odsetkowy:</span>
+                <span className="text-zinc-300 font-medium">{tr('Koszt odsetkowy:', 'Zinskosten:')}</span>
                 <span className="text-[#DC143C] font-mono font-bold">{Math.round((totalInterest / totalPayment) * 100)}% ({formatMoney(totalInterest)})</span>
               </div>
             </div>
@@ -1815,12 +1878,12 @@ export function LoanCalculator() {
               <div 
                 className="h-full bg-zinc-400 transition-all duration-500" 
                 style={{ width: `${(principal / totalPayment) * 100}%` }}
-                title="Część kapitałowa"
+                title={tr('Część kapitałowa', 'Kapitalanteil')}
               />
               <div 
                 className="h-full bg-[#DC143C] transition-all duration-500" 
                 style={{ width: `${(totalInterest / totalPayment) * 100}%` }}
-                title="Część odsetkowa"
+                title={tr('Część odsetkowa', 'Zinsanteil')}
               />
             </div>
           </div>
@@ -1833,7 +1896,7 @@ export function LoanCalculator() {
             >
               <div className="flex items-center gap-2">
                 <Calendar size={14} className="text-[#DC143C]" />
-                <span>Szczegółowy harmonogram spłat rocznych ({currCfg.code})</span>
+                <span>{tr(`Szczegółowy harmonogram spłat rocznych (${currCfg.code})`, `Detaillierter jährlicher Tilgungsplan (${currCfg.code})`)}</span>
               </div>
               {showAmortizationTable ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
             </button>
@@ -1843,19 +1906,19 @@ export function LoanCalculator() {
                 <table className="w-full text-left text-xs">
                   <thead className="bg-white/[0.04] text-[10px] uppercase tracking-wider text-zinc-400 border-b border-white/[0.08]">
                     <tr>
-                      <th className="py-2.5 px-3">Okres</th>
-                      <th className="py-2.5 px-3">Liczba rat</th>
-                      <th className="py-2.5 px-3">Suma wpłat</th>
-                      <th className="py-2.5 px-3">Spłacony kapitał</th>
-                      <th className="py-2.5 px-3 text-[#DC143C]">Spłacone odsetki</th>
-                      <th className="py-2.5 px-3">Pozostały kapitał</th>
+                      <th className="py-2.5 px-3">{tr('Okres', 'Zeitraum')}</th>
+                      <th className="py-2.5 px-3">{tr('Liczba rat', 'Anzahl Raten')}</th>
+                      <th className="py-2.5 px-3">{tr('Suma wpłat', 'Summe Zahlungen')}</th>
+                      <th className="py-2.5 px-3">{tr('Spłacony kapitał', 'Getilgtes Kapital')}</th>
+                      <th className="py-2.5 px-3 text-[#DC143C]">{tr('Spłacone odsetki', 'Gezahlte Zinsen')}</th>
+                      <th className="py-2.5 px-3">{tr('Pozostały kapitał', 'Restschuld')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/[0.05] font-mono text-[11px]">
                     {scheduleItems.map((item) => (
                       <tr key={item.year} className="hover:bg-white/[0.02]">
-                        <td className="py-2.5 px-3 font-sans font-bold text-white">Rok {item.year}</td>
-                        <td className="py-2.5 px-3 text-zinc-400">{item.monthsCount} mc</td>
+                        <td className="py-2.5 px-3 font-sans font-bold text-white">{tr('Rok', 'Jahr')} {item.year}</td>
+                        <td className="py-2.5 px-3 text-zinc-400">{item.monthsCount} {tr('mc', 'Mon.')}</td>
                         <td className="py-2.5 px-3 text-white">{formatMoney(item.instalmentsSum)}</td>
                         <td className="py-2.5 px-3 text-zinc-300">{formatMoney(item.principalPaid)}</td>
                         <td className="py-2.5 px-3 text-[#DC143C] font-bold">{formatMoney(item.interestPaid)}</td>
@@ -1874,7 +1937,7 @@ export function LoanCalculator() {
             <div className="bg-[#121216] p-5 rounded-2xl border border-white/[0.08] shadow-xl relative overflow-hidden group hover:border-[#DC143C]/30 transition-all">
               <h3 className="text-xs font-bold text-white uppercase tracking-widest mb-4 flex items-center gap-2 relative z-10">
                 <TrendingUp className="w-4 h-4 text-[#DC143C]" />
-                Szansa na akceptację wniosku (%)
+                {tr('Szansa na akceptację wniosku (%)', 'Genehmigungschance (%)')}
               </h3>
               <div className="h-48 w-full relative z-10">
                 <ResponsiveContainer width="100%" height="100%">
@@ -1886,7 +1949,7 @@ export function LoanCalculator() {
                       cursor={{fill: 'transparent'}}
                       contentStyle={{ backgroundColor: '#111', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px' }}
                       itemStyle={{ color: '#fff', fontSize: '12px' }}
-                      formatter={(value: number) => [`${value}%`, 'Akceptacja']}
+                      formatter={(value: number) => [`${value}%`, tr('Akceptacja', 'Genehmigung')]}
                     />
                     <Bar dataKey="match" radius={[0, 4, 4, 0]} barSize={16}>
                       {chartData.map((entry, index) => (
@@ -1912,9 +1975,9 @@ export function LoanCalculator() {
           <div className="mt-8 space-y-4">
             <div className="flex items-center justify-between border-b border-white/[0.08] pb-3 mb-4">
               <h3 className="text-base sm:text-lg font-black text-white uppercase tracking-wider">
-                Dopasowane Oferty Instytucji Finansowych
+                {tr('Dopasowane Oferty Instytucji Finansowych', 'Passende Angebote von Finanzinstituten')}
               </h3>
-              <span className="text-xs text-zinc-400 font-mono">Liczba ofert: {visibleOffers.length} ({currCfg.code})</span>
+              <span className="text-xs text-zinc-400 font-mono">{tr('Liczba ofert:', 'Anzahl Angebote:')} {visibleOffers.length} ({currCfg.code})</span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {visibleOffers.map((offer, idx) => (
@@ -1922,7 +1985,7 @@ export function LoanCalculator() {
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-3">
                       <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-white/5 text-zinc-300 border border-white/10">
-                        {offer.category || 'Kredyt'}
+                        {offer.category || tr('Kredyt', 'Kredit')}
                       </span>
                       <div className="text-[#DC143C]">
                         {getOfferIcon(offer.category || '')}
@@ -1934,9 +1997,9 @@ export function LoanCalculator() {
 
                     {/* Converted Estimated Instalment */}
                     <div className="flex items-baseline justify-between mb-3 px-2.5 py-1.5 rounded-lg bg-black/30 border border-white/[0.05]">
-                      <span className="text-[10px] text-zinc-400 font-medium">Orientacyjna rata:</span>
+                      <span className="text-[10px] text-zinc-400 font-medium">{tr('Orientacyjna rata:', 'Geschätzte Rate:')}</span>
                       <span className="text-xs font-mono font-bold text-white group-hover:text-[#DC143C] transition-colors">
-                        ~{formatMoney(monthlyPayment)} <span className="text-[9px] text-zinc-500 font-sans font-normal">/ mc</span>
+                        ~{formatMoney(monthlyPayment)} <span className="text-[9px] text-zinc-500 font-sans font-normal">/ {tr('mc', 'Mon.')}</span>
                       </span>
                     </div>
 
@@ -1961,16 +2024,16 @@ export function LoanCalculator() {
                           : 'bg-transparent border-white/15 text-zinc-400 hover:text-white hover:border-white/30'
                       }`}
                     >
-                      {comparedOffers.find(o => o.id === offer.id) ? '✓ Wybrano do porównania' : 'Porównaj ofertę'}
+                      {comparedOffers.find(o => o.id === offer.id) ? tr('✓ Wybrano do porównania', '✓ Zum Vergleich ausgewählt') : tr('Porównaj ofertę', 'Angebot vergleichen')}
                     </button>
                     <a 
-                      href={`/api/go?offerId=${encodeURIComponent(offer.id)}&source=loan`}
+                      href={getLoanOfferHref(offer.id, offer.url)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      onClick={(e) => handleOpenOffer(e, offer.id, offer.url)}
+                      onClick={(e) => e.stopPropagation()}
                       className="w-full py-3 bg-[#DC143C] hover:bg-[#b01030] text-white text-xs font-black uppercase tracking-wider rounded-xl flex items-center justify-center gap-2 transition-all min-h-[44px] shadow-md shadow-[#DC143C]/20 active:scale-95 cursor-pointer"
                     >
-                      <span>Złóż wniosek</span>
+                      <span>{tr('Złóż wniosek', 'Jetzt beantragen')}</span>
                       <ArrowRight className="w-4 h-4" />
                     </a>
                   </div>
@@ -1980,7 +2043,10 @@ export function LoanCalculator() {
 
             {/* Informacja prawna / Nota o charakterze orientacyjnym */}
             <div className="p-4 rounded-xl bg-white/[0.02] border border-white/5 text-[11px] text-zinc-500 leading-relaxed text-center sm:text-left mt-4">
-              * Wyliczenia raty, odsetek i wskaźników RRSO mają charakter wyłącznie orientacyjnej symulacji matematycznej opartej na wprowadzonych parametrach i średnim rynkowym oprocentowaniu. Rzeczywiste warunki kredytowania, ostateczna wysokość raty, prowizja oraz RRSO są ustalane indywidualnie przez bank po ocenie zdolności kredytowej wnioskodawcy. Prezentowane wyniki nie stanowią oferty w rozumieniu art. 66 Kodeksu Cywilnego.
+              {tr(
+                '* Wyliczenia raty, odsetek i wskaźników RRSO mają charakter wyłącznie orientacyjnej symulacji matematycznej opartej na wprowadzonych parametrach i średnim rynkowym oprocentowaniu. Rzeczywiste warunki kredytowania, ostateczna wysokość raty, prowizja oraz RRSO są ustalane indywidualnie przez bank po ocenie zdolności kredytowej wnioskodawcy. Prezentowane wyniki nie stanowią oferty w rozumieniu art. 66 Kodeksu Cywilnego.',
+                '* Die Berechnungen von Rate, Zinsen und effektivem Jahreszins stellen ausschließlich eine unverbindliche mathematische Simulation auf Grundlage Ihrer Eingaben und durchschnittlicher Marktzinsen dar. Die endgültigen Kreditkonditionen, die monatliche Rate, etwaige Gebühren sowie der effektive Jahreszins werden von der Bank individuell nach Bonitätsprüfung festgelegt.'
+              )}
             </div>
           </div>
         )}
@@ -1998,7 +2064,7 @@ export function LoanCalculator() {
           <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
             <div className="bg-[#0A0A0A] border border-[#DC143C]/30 rounded-2xl w-full max-w-lg max-h-[80vh] flex flex-col p-4">
               <div className="flex items-center justify-between border-b border-white/10 pb-4">
-                <h3 className="text-white font-bold uppercase tracking-widest">Porównanie Ofert</h3>
+                <h3 className="text-white font-bold uppercase tracking-widest">{tr('Porównanie Ofert', 'Angebotsvergleich')}</h3>
                 <button onClick={() => setShowComparisonModal(false)} className="text-white/50 hover:text-white">
                   <X className="w-6 h-6" />
                 </button>
@@ -2027,7 +2093,7 @@ export function LoanCalculator() {
               <div className="flex items-center justify-between p-4 border-b border-white/10 shrink-0 bg-black/50">
                 <h3 className="text-white font-bold uppercase tracking-widest flex items-center gap-2">
                   <ArrowLeftRight className="w-5 h-5 text-[#DC143C]" />
-                  Porównanie Scenariuszy
+                  {tr('Porównanie Scenariuszy', 'Szenarienvergleich')}
                 </h3>
                 <button onClick={() => setShowSavedComparison(false)} className="text-white/50 hover:text-white transition-colors">
                   <X className="w-6 h-6" />
@@ -2038,23 +2104,23 @@ export function LoanCalculator() {
                 <div className="flex flex-col gap-6 h-full">
                   {/* Aktualna Symulacja */}
                   <div className="bg-white/5 p-4 rounded-xl border border-[#DC143C]/30 flex flex-col space-y-4">
-                    <h4 className="text-white font-bold text-center uppercase tracking-widest mb-2 border-b border-white/10 pb-2 text-[#DC143C]">Bieżąca Symulacja</h4>
+                    <h4 className="text-white font-bold text-center uppercase tracking-widest mb-2 border-b border-white/10 pb-2 text-[#DC143C]">{tr('Bieżąca Symulacja', 'Aktuelle Simulation')}</h4>
                     <div className="space-y-2 text-sm">
-                      <p className="text-white/70">Cel: <span className="text-white font-bold">{quizData.goal}</span></p>
-                      <p className="text-white/70">Kwota: <span className="text-white font-bold">{quizData.amount}</span></p>
-                      <p className="text-white/70">Okres: <span className="text-white font-bold">{quizData.period}</span></p>
+                      <p className="text-white/70">{tr('Cel:', 'Ziel:')} <span className="text-white font-bold">{quizData.goal}</span></p>
+                      <p className="text-white/70">{tr('Kwota:', 'Betrag:')} <span className="text-white font-bold">{quizData.amount}</span></p>
+                      <p className="text-white/70">{tr('Okres:', 'Laufzeit:')} <span className="text-white font-bold">{quizData.period}</span></p>
                     </div>
                     
                     {aiOffer && (
                       <div className="bg-[#111] p-3 rounded-lg border border-white/10 mt-4">
-                        <p className="text-xs text-[#DC143C] font-bold uppercase mb-1">Rekomendacja AI</p>
+                        <p className="text-xs text-[#DC143C] font-bold uppercase mb-1">{tr('Rekomendacja AI', 'KI-Empfehlung')}</p>
                         <p className="text-white font-bold">{aiOffer.name}</p>
                         <p className="text-white/60 text-xs mt-1">{aiOffer.description}</p>
                       </div>
                     )}
 
                     <div className="flex-1 mt-4">
-                      <p className="text-xs text-white/50 font-bold uppercase mb-2">Najlepsze Oferty</p>
+                      <p className="text-xs text-white/50 font-bold uppercase mb-2">{tr('Najlepsze Oferty', 'Beste Angebote')}</p>
                       <div className="space-y-2">
                         {allOffers.slice(0, 3).map((o, i) => (
                           <div key={i} className="bg-[#111] p-2 rounded-lg border border-white/5 text-xs text-white">{o.name}</div>
@@ -2066,25 +2132,25 @@ export function LoanCalculator() {
                   {/* Zapisana Symulacja */}
                   <div className="bg-white/5 p-4 rounded-xl border border-white/10 flex flex-col space-y-4">
                     <div className="flex justify-between items-center mb-2 border-b border-white/10 pb-2">
-                      <h4 className="text-white font-bold uppercase tracking-widest text-white/70">Zapisana Symulacja</h4>
-                      <span className="text-[10px] text-white/40">{new Date(savedSimulation.date).toLocaleDateString()}</span>
+                      <h4 className="text-white font-bold uppercase tracking-widest text-white/70">{tr('Zapisana Symulacja', 'Gespeicherte Simulation')}</h4>
+                      <span className="text-[10px] text-white/40">{new Date(savedSimulation.date).toLocaleDateString(locale)}</span>
                     </div>
                     <div className="space-y-2 text-sm">
-                      <p className="text-white/70">Cel: <span className="text-white font-bold">{savedSimulation.quizData.goal}</span></p>
-                      <p className="text-white/70">Kwota: <span className="text-white font-bold">{savedSimulation.quizData.amount}</span></p>
-                      <p className="text-white/70">Okres: <span className="text-white font-bold">{savedSimulation.quizData.period}</span></p>
+                      <p className="text-white/70">{tr('Cel:', 'Ziel:')} <span className="text-white font-bold">{savedSimulation.quizData.goal}</span></p>
+                      <p className="text-white/70">{tr('Kwota:', 'Betrag:')} <span className="text-white font-bold">{savedSimulation.quizData.amount}</span></p>
+                      <p className="text-white/70">{tr('Okres:', 'Laufzeit:')} <span className="text-white font-bold">{savedSimulation.quizData.period}</span></p>
                     </div>
 
                     {savedSimulation.aiOffer && (
                       <div className="bg-[#111] p-3 rounded-lg border border-white/10 mt-4">
-                        <p className="text-xs text-white/50 font-bold uppercase mb-1">Rekomendacja AI</p>
+                        <p className="text-xs text-white/50 font-bold uppercase mb-1">{tr('Rekomendacja AI', 'KI-Empfehlung')}</p>
                         <p className="text-white font-bold">{savedSimulation.aiOffer.name}</p>
                         <p className="text-white/60 text-xs mt-1">{savedSimulation.aiOffer.description}</p>
                       </div>
                     )}
 
                     <div className="flex-1 mt-4">
-                      <p className="text-xs text-white/50 font-bold uppercase mb-2">Najlepsze Oferty</p>
+                      <p className="text-xs text-white/50 font-bold uppercase mb-2">{tr('Najlepsze Oferty', 'Beste Angebote')}</p>
                       <div className="space-y-2">
                         {savedSimulation.allOffers.slice(0, 3).map((o: any, i: number) => (
                           <div key={i} className="bg-[#111] p-2 rounded-lg border border-white/5 text-xs text-white">{o.name}</div>
@@ -2109,12 +2175,12 @@ export function LoanCalculator() {
         {/* Dowód Społeczny - Live Counter */}
         <div className="text-center">
           <p className="text-[9px] text-white/40 font-medium italic">
-            Ostatnia wypłata: {new Date().toLocaleTimeString()} dla klienta z Twojego regionu.
+            {tr(`Ostatnia wypłata: ${new Date().toLocaleTimeString(locale)} dla klienta z Twojego regionu.`, `Letzte Auszahlung: ${new Date().toLocaleTimeString(locale)} an einen Kunden aus Ihrer Region.`)}
           </p>
         </div>
 
         <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} transition={{ type: "spring", stiffness: 400, damping: 17 }} onClick={reset} className="w-full text-white/20 text-[9px] uppercase font-bold mt-4 tracking-widest hover:text-white transition-colors pb-4">
-          ← Resetuj i przeprowadź nową analizę
+          {tr('← Resetuj i przeprowadź nową analizę', '← Zurücksetzen und neue Analyse starten')}
         </motion.button>
       </div>
     );
@@ -2129,7 +2195,7 @@ export function LoanCalculator() {
           <div className="relative h-[140px] w-full max-w-[300px] mx-auto flex items-center justify-center mb-2">
             <div className={`absolute inset-0 transition-all duration-1000 flex items-center justify-center ${slideIndex === 0 ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'}`}>
               <p className="text-white/40 text-xs sm:text-sm leading-tight font-light">
-                Poznaj oferty dzięki którym zyskasz Ty. Nie jak dotychczas tylko bank.
+                {tr('Poznaj oferty dzięki którym zyskasz Ty. Nie jak dotychczas tylko bank.', 'Entdecken Sie Angebote, von denen Sie profitieren – nicht wie bisher nur die Bank.')}
               </p>
             </div>
             <div className={`absolute inset-0 transition-all duration-1000 flex items-center justify-center ${slideIndex === 1 ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'}`}>
@@ -2145,7 +2211,7 @@ export function LoanCalculator() {
           </div>
         ) : (
           <h2 className="text-sm sm:text-base font-bold text-white tracking-tight mt-2 uppercase">
-            {step === 2 ? 'Analiza Twojego Profilu' : 'Skalibruj system pod swój profil'}
+            {step === 2 ? tr('Analiza Twojego Profilu', 'Analyse Ihres Profils') : tr('Skalibruj system pod swój profil', 'System auf Ihr Profil kalibrieren')}
           </h2>
         )}
       </div>
@@ -2156,19 +2222,19 @@ export function LoanCalculator() {
             <div className="w-full max-w-lg mx-auto mb-3.5 px-3.5 py-2.5 rounded-2xl bg-emerald-950/40 border border-emerald-500/30 flex items-center justify-between gap-2 shadow-[0_0_15px_rgba(16,185,129,0.1)] text-xs text-emerald-300">
               <div className="flex items-center gap-2">
                 <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
-                <span className="text-[11px]">Wczytano Twoje ostatnio wybrane parametry kalkulatora</span>
+                <span className="text-[11px]">{tr('Wczytano Twoje ostatnio wybrane parametry kalkulatora', 'Ihre zuletzt gewählten Rechnerparameter wurden geladen')}</span>
               </div>
               <div className="flex items-center gap-2">
                 <button
                   onClick={handleResetLoanDefaults}
                   className="text-[10px] uppercase font-black tracking-wider text-emerald-400 hover:text-emerald-300 underline cursor-pointer"
                 >
-                  Resetuj
+                  {tr('Resetuj', 'Zurücksetzen')}
                 </button>
                 <button
                   onClick={() => setShowRestoredNotice(false)}
                   className="text-zinc-400 hover:text-white text-xs px-1 cursor-pointer"
-                  title="Ukryj"
+                  title={tr('Ukryj', 'Ausblenden')}
                 >
                   ✕
                 </button>
@@ -2180,7 +2246,7 @@ export function LoanCalculator() {
               <div className="flex items-center gap-2 min-w-0">
                 <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
                 <div className="text-[11px] text-emerald-200 truncate">
-                  <span className="font-bold">Protokół Anty-Prowizyjny aktywny</span>
+                  <span className="font-bold">{tr('Protokół Anty-Prowizyjny aktywny', 'Anti-Provisions-Protokoll aktiv')}</span>
                   {protocolStatus.lossTier && <span className="opacity-80"> ({protocolStatus.lossTier})</span>}
                 </div>
               </div>
@@ -2188,7 +2254,7 @@ export function LoanCalculator() {
                 onClick={() => navigate('/protokol')}
                 className="text-[10px] uppercase font-black tracking-wider text-emerald-400 hover:text-emerald-300 underline shrink-0"
               >
-                Wyniki
+                {tr('Wyniki', 'Ergebnisse')}
               </button>
             </div>
           ) : (
@@ -2202,10 +2268,10 @@ export function LoanCalculator() {
                 </div>
                 <div className="min-w-0">
                   <div className="text-xs font-black text-white group-hover:text-red-300 transition-colors flex items-center gap-1.5 flex-wrap">
-                    <span>Protokół Anty-Prowizyjny AI</span>
-                    <span className="px-1.5 py-0.5 rounded bg-[#DC143C] text-white text-[8px] font-black uppercase tracking-wider">Audyt 60s</span>
+                    <span>{tr('Protokół Anty-Prowizyjny AI', 'KI Anti-Provisions-Protokoll')}</span>
+                    <span className="px-1.5 py-0.5 rounded bg-[#DC143C] text-white text-[8px] font-black uppercase tracking-wider">{tr('Audyt 60s', '60s Audit')}</span>
                   </div>
-                  <p className="text-[10px] text-zinc-400 truncate">Sprawdź ile banki ukrywają w Twoich ratach i odzyskaj płynność</p>
+                  <p className="text-[10px] text-zinc-400 truncate">{tr('Sprawdź ile banki ukrywają w Twoich ratach i odzyskaj płynność', 'Prüfen Sie versteckte Bankgebühren in Ihren Raten')}</p>
                 </div>
               </div>
               <ArrowRight size={16} className="text-[#DC143C] group-hover:translate-x-1 transition-transform shrink-0 ml-2" />
@@ -2223,10 +2289,10 @@ export function LoanCalculator() {
               </div>
               <div className="min-w-0">
                 <div className="text-xs font-black text-white group-hover:text-[#DC143C] transition-colors flex items-center gap-1.5 flex-wrap">
-                  <span>Kalkulator ze Suwakami i Wykresem Spłat</span>
+                  <span>{tr('Kalkulator ze Suwakami i Wykresem Spłat', 'Rechner mit Reglern & Tilgungsdiagramm')}</span>
                   <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 text-[8px] font-black uppercase tracking-wider">Recharts</span>
                 </div>
-                <p className="text-[10px] text-zinc-400 truncate">Przejdź od razu do symulacji na żywo ze suwakami i wykresem liniowym</p>
+                <p className="text-[10px] text-zinc-400 truncate">{tr('Przejdź od razu do symulacji na żywo ze suwakami i wykresem liniowym', 'Direkt zur Live-Simulation mit Reglern und Liniendiagramm')}</p>
               </div>
             </div>
             <ArrowRight size={16} className="text-[#DC143C] group-hover:translate-x-1 transition-transform shrink-0 ml-2" />
@@ -2236,15 +2302,15 @@ export function LoanCalculator() {
           <div className="w-full max-w-lg mx-auto mb-4 p-3 sm:p-4 rounded-2xl bg-[#0f0f14] border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
             <div className="text-left text-xs">
               <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400 block mb-0.5">
-                Status ostatniej próby
+                {tr('Status ostatniej próby', 'Status des letzten Versuchs')}
               </span>
               <span className="text-white font-semibold text-xs">
                 {isLoanErrorFixed ? (
-                  <span className="text-emerald-400 font-bold">✓ Błędy poprawione — ponów próbę</span>
+                  <span className="text-emerald-400 font-bold">{tr('✓ Błędy poprawione — ponów próbę', '✓ Fehler behoben — erneut versuchen')}</span>
                 ) : hasLoanErrors ? (
-                  <span className="text-amber-400 font-medium">Wykryto błędy w danych</span>
+                  <span className="text-amber-400 font-medium">{tr('Wykryto błędy w danych', 'Datenfehler erkannt')}</span>
                 ) : (
-                  <span className="text-zinc-300">Poprzednia próba obliczenia</span>
+                  <span className="text-zinc-300">{tr('Poprzednia próba obliczenia', 'Vorheriger Berechnungsversuch')}</span>
                 )}
               </span>
             </div>
@@ -2265,19 +2331,19 @@ export function LoanCalculator() {
               <button 
                 onClick={() => setQuizStep(quizStep - 1)} 
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold transition-all shadow-sm group active:scale-95 cursor-pointer"
-                title="Wróć do poprzedniego pytania"
+                title={tr('Wróć do poprzedniego pytania', 'Zurück zur vorherigen Frage')}
               >
                 <ArrowLeft className="w-4 h-4 text-[#DC143C] group-hover:-translate-x-1 transition-transform" />
-                <span>Wstecz</span>
+                <span>{tr('Wstecz', 'Zurück')}</span>
               </button>
             ) : (
               <button 
                 onClick={() => setStep(0)} 
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-zinc-300 hover:text-white text-xs font-bold transition-all group active:scale-95 cursor-pointer"
-                title="Wróć do wyboru kwoty"
+                title={tr('Wróć do wyboru kwoty', 'Zurück zur Betragsauswahl')}
               >
                 <ArrowLeft className="w-4 h-4 text-[#DC143C] group-hover:-translate-x-1 transition-transform" />
-                <span>Wstecz</span>
+                <span>{tr('Wstecz', 'Zurück')}</span>
               </button>
             )}
             <div className="flex gap-1.5">
@@ -2387,7 +2453,7 @@ export function LoanCalculator() {
                     })()}
                     className="w-full shrink-0 py-4 mb-2 bg-[#DC143C] text-white font-bold rounded-xl uppercase tracking-widest disabled:opacity-50 disabled:cursor-not-allowed transition-all hover:bg-[#ff1a4b] mt-2"
                   >
-                    Dalej
+                    {tr('Dalej', 'Weiter')}
                   </button>
                 )}
               </div>
@@ -2423,7 +2489,7 @@ export function LoanCalculator() {
             <div className="mt-6 pt-4 pb-2">
               <button onClick={() => setShowFaqModal(true)} className="w-full flex items-center justify-center gap-2 text-white/50 text-[10px] uppercase font-bold tracking-widest hover:text-white transition-colors">
                 <HelpCircle className="w-3 h-3" />
-                Pokaż FAQ
+                {tr('Pokaż FAQ', 'FAQ anzeigen')}
               </button>
             </div>
           )}
@@ -2435,20 +2501,20 @@ export function LoanCalculator() {
           <button 
             onClick={() => setStep(0)} 
             className="absolute top-0 left-4 flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold transition-all group cursor-pointer"
-            title="Wróć do początku"
+            title={tr('Wróć do początku', 'Zurück zum Anfang')}
           >
             <ArrowLeft className="w-4 h-4 text-[#DC143C] group-hover:-translate-x-1 transition-transform" />
-            <span>Wstecz</span>
+            <span>{tr('Wstecz', 'Zurück')}</span>
           </button>
           <div className="text-center mb-4">
-            <h2 className="text-xl font-bold text-white mb-1">Ostatni krok</h2>
-            <p className="text-white/60 text-xs uppercase tracking-widening">Dane do wysyłki Twojego raportu</p>
+            <h2 className="text-xl font-bold text-white mb-1">{tr('Ostatni krok', 'Letzter Schritt')}</h2>
+            <p className="text-white/60 text-xs uppercase tracking-widest">{tr('Dane do wysyłki Twojego raportu', 'Daten für den Versand Ihres Berichts')}</p>
           </div>
           
           <div className="w-full space-y-1">
             <input 
               type="text" 
-              placeholder="Twoje imię" 
+              placeholder={tr('Twoje imię', 'Ihr Vorname')} 
               className={`w-full p-4 rounded-xl bg-white/5 border ${nameError ? 'border-[#DC143C]' : 'border-white/10'} text-white placeholder-white/30 focus:outline-none focus:border-[#DC143C]/50 transition-colors`}
               value={quizData.firstName || ''}
               onChange={(e) => {
@@ -2462,7 +2528,7 @@ export function LoanCalculator() {
           <div className="w-full space-y-1">
             <input 
               type="email" 
-              placeholder="E-mail (opcjonalnie)" 
+              placeholder={tr('E-mail (opcjonalnie)', 'E-Mail (optional)')} 
               className={`w-full p-4 rounded-xl bg-white/5 border ${emailError ? 'border-[#DC143C]' : 'border-white/10'} text-white placeholder-white/30 focus:outline-none focus:border-[#DC143C]/50 transition-colors`}
               value={quizData.email || ''}
               onChange={(e) => {
@@ -2476,7 +2542,7 @@ export function LoanCalculator() {
           <div className="w-full space-y-1">
             <input 
               type="tel" 
-              placeholder="Telefon (np. 123456789) - opcjonalnie" 
+              placeholder={tr('Telefon (np. 123456789) - opcjonalnie', 'Telefon (z.B. 123456789) - optional')} 
               className={`w-full p-4 rounded-xl bg-white/5 border ${phoneError ? 'border-[#DC143C]' : 'border-white/10'} text-white placeholder-white/30 focus:outline-none focus:border-[#DC143C]/50 transition-colors`}
               value={quizData.phone || ''}
               onChange={(e) => {
@@ -2490,9 +2556,9 @@ export function LoanCalculator() {
           <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} transition={{ type: "spring", stiffness: 400, damping: 17 }} onClick={handleContactSubmit}
             className="w-full py-4 bg-[#DC143C] text-white font-bold rounded-xl uppercase tracking-widest mt-4 shadow-[0_0_20px_rgba(220,20,60,0.3)] hover:shadow-[0_0_30px_rgba(220,20,60,0.5)] transition-all hover:scale-[1.02] active:scale-95"
           >
-            Zakończ i odbierz raport
+            {tr('Zakończ i odbierz raport', 'Abschließen & Bericht abrufen')}
           </motion.button>
-          <p className="text-[9px] text-white/30 text-center uppercase tracking-tighter mt-2">Bezpieczeństwo Twoich danych jest dla nas priorytetem</p>
+          <p className="text-[9px] text-white/30 text-center uppercase tracking-tighter mt-2">{tr('Bezpieczeństwo Twoich danych jest dla nas priorytetem', 'Die Sicherheit Ihrer Daten hat für uns höchste Priorität')}</p>
         </div>
       )}
 
@@ -2511,22 +2577,22 @@ export function LoanCalculator() {
           <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} transition={{ type: "spring", stiffness: 400, damping: 17 }} 
             onClick={reset} 
             className="absolute top-0 left-4 flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold transition-all group cursor-pointer"
-            title="Wróć do początku"
+            title={tr('Wróć do początku', 'Zurück zum Anfang')}
           >
             <ArrowLeft className="w-4 h-4 text-[#DC143C] group-hover:-translate-x-1 transition-transform" />
-            <span>Wstecz</span>
+            <span>{tr('Wstecz', 'Zurück')}</span>
           </motion.button>
           <ShieldPlus className="w-12 h-12 text-[#DC143C] mb-2" />
-          <h3 className="text-xl font-bold text-white uppercase">Wymagana dodatkowa weryfikacja</h3>
-          <p className="text-white/60 text-sm">Twoje parametry wymagają manualnego dopasowania przez eksperta.</p>
-          <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} transition={{ type: "spring", stiffness: 400, damping: 17 }} onClick={reset} className="w-full py-4 bg-[#DC143C] text-white font-bold rounded-xl uppercase tracking-widest">Spróbuj ponownie</motion.button>
+          <h3 className="text-xl font-bold text-white uppercase">{tr('Wymagana dodatkowa weryfikacja', 'Zusätzliche Prüfung erforderlich')}</h3>
+          <p className="text-white/60 text-sm">{tr('Twoje parametry wymagają manualnego dopasowania przez eksperta.', 'Ihre Parameter erfordern eine manuelle Prüfung durch einen Experten.')}</p>
+          <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} transition={{ type: "spring", stiffness: 400, damping: 17 }} onClick={reset} className="w-full py-4 bg-[#DC143C] text-white font-bold rounded-xl uppercase tracking-widest">{tr('Spróbuj ponownie', 'Erneut versuchen')}</motion.button>
         </div>
       )}
 
       {step === 7 && downsellData && (
         <div className="fixed inset-0 bg-[#0A0A0A] flex flex-col items-center justify-center p-8 text-center animate-in fade-in z-50">
           <h2 className="text-2xl font-black text-[#DC143C] uppercase animate-pulse mb-6">
-            Weryfikacja bankowa wstrzymana. Uruchamiam protokół awaryjny: Wstrzymanie egzekucji i Czyszczenie BIK...
+            {tr('Weryfikacja bankowa wstrzymana. Uruchamiam protokół awaryjny: Wstrzymanie egzekucji i Czyszczenie BIK...', 'Bankprüfung pausiert. Notfallprotokoll aktiviert: Vollstreckungsschutz & Bonitätsbereinigung...')}
           </h2>
           <div className="bg-white/5 p-6 rounded-2xl border border-white/10 w-full max-w-sm">
             <h3 className="text-white font-bold mb-4">{downsellData.name}</h3>
@@ -2541,13 +2607,13 @@ export function LoanCalculator() {
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-[#0A0A0A] border border-[#DC143C]/30 rounded-2xl w-full max-w-md max-h-[80vh] flex flex-col">
             <div className="flex items-center justify-between p-4 border-b border-white/10">
-              <h3 className="text-white font-bold uppercase tracking-widest">FAQ - Finanse</h3>
+              <h3 className="text-white font-bold uppercase tracking-widest">{tr('FAQ - Finanse', 'FAQ - Finanzen')}</h3>
               <button onClick={() => setShowFaqModal(false)} className="text-white/50 hover:text-white">
                 <X className="w-6 h-6" />
               </button>
             </div>
             <div className="p-4 overflow-y-auto space-y-4">
-              {FAQ_QUESTIONS.map((q, index) => (
+              {getFaqQuestions(language).map((q, index) => (
                 <motion.div 
                   key={q} 
                   initial={{ opacity: 0, y: 10 }}
@@ -2561,7 +2627,7 @@ export function LoanCalculator() {
                   >
                     <span>{q}</span>
                     <div className="flex items-center gap-2">
-                      {loadingFaq === q && <span className="text-[#DC143C] text-[10px]">Ładowanie...</span>}
+                      {loadingFaq === q && <span className="text-[#DC143C] text-[10px]">{tr('Ładowanie...', 'Laden...')}</span>}
                       {expandedFaq === q ? <ChevronUp className="w-4 h-4 text-white/50" /> : <ChevronDown className="w-4 h-4 text-white/50" />}
                     </div>
                   </button>
@@ -2585,7 +2651,7 @@ export function LoanCalculator() {
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-[#0A0A0A] border border-[#DC143C]/30 rounded-2xl w-full max-w-md max-h-[80vh] flex flex-col">
             <div className="flex items-center justify-between p-4 border-b border-white/10">
-              <h3 className="text-white font-bold uppercase tracking-widest">Filtruj oferty</h3>
+              <h3 className="text-white font-bold uppercase tracking-widest">{tr('Filtruj oferty', 'Angebote filtern')}</h3>
               <button onClick={() => { setFilterBank(''); setShowFilterModal(false); }} className="text-white/50 hover:text-white">
                 <X className="w-6 h-6" />
               </button>
@@ -2593,12 +2659,12 @@ export function LoanCalculator() {
             <div className="p-4 overflow-y-auto space-y-2 flex-1 custom-scrollbar">
               <input 
                 type="text"
-                placeholder="Szukaj banku..."
+                placeholder={tr('Szukaj banku...', 'Bank suchen...')}
                 className="w-full p-3 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:border-[#DC143C]/50 mb-4"
                 value={filterBank}
                 onChange={(e) => setFilterBank(e.target.value)}
               />
-              <p className="text-white/50 text-xs mb-4">Wybierz banki/oferty, których nie chcesz widzieć w wynikach.</p>
+              <p className="text-white/50 text-xs mb-4">{tr('Wybierz banki/oferty, których nie chcesz widzieć w wynikach.', 'Wählen Sie Banken/Angebote aus, die ausgeblendet werden sollen.')}</p>
               {Array.from(new Set(allOffers.map(o => o.name || ''))).filter(Boolean).filter(name => name.toLowerCase().includes(filterBank.toLowerCase())).map((offerName, idx) => {
                 const isExcluded = excludedBanks.includes(offerName);
                 return (
@@ -2626,7 +2692,7 @@ export function LoanCalculator() {
                 onClick={() => { setFilterBank(''); setShowFilterModal(false); }}
                 className="w-full py-4 bg-[#DC143C] text-white font-bold rounded-xl uppercase tracking-widest hover:bg-[#FF0000] transition-colors"
               >
-                Zastosuj filtry
+                {tr('Zastosuj filtry', 'Filter anwenden')}
               </button>
             </div>
           </div>
@@ -2636,7 +2702,7 @@ export function LoanCalculator() {
       <FinancialReportModal
         isOpen={showReportModal}
         onClose={() => setShowReportModal(false)}
-        title="Raport Kredytowy"
+        title={tr('Raport Kredytowy', 'Kreditbericht')}
         reportText={generateTextReport()}
       />
     </div>

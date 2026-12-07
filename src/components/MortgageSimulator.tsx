@@ -22,6 +22,7 @@ import { AiOfferRecommendations } from './AiOfferRecommendations';
 import { FinancialReportModal } from './FinancialReportModal';
 import { useViewMode } from '../context/ViewModeContext';
 import { LastAttemptBar } from './LastAttemptBar';
+import { useLanguage, Language } from '../context/LanguageContext';
 
 export interface MortgageOfferItem {
   id: string;
@@ -155,11 +156,94 @@ export const MORTGAGE_BANK_OFFERS: MortgageOfferItem[] = [
   }
 ];
 
+export function getLocalizedMortgageOffers(lang: Language): MortgageOfferItem[] {
+  if (lang !== 'de') return MORTGAGE_BANK_OFFERS;
+  const deMap: Record<string, Partial<MortgageOfferItem>> = {
+    'm2m-2160': {
+      name: 'Bank Pekao - Wohnungsbaudarlehen',
+      margin: 'ab 1.84%',
+      ltvMax: 'bis 90% LTV',
+      badge: 'Niedrigste Marge',
+      features: [
+        'Eigenkapital bereits ab 10% (bis 90% LTV)',
+        '0 PLN Abschlussgebühr mit Bankkonto',
+        'Lange Laufzeit bis zu 30 Jahren',
+        'Sollzinsbindung garantiert für 5 Jahre'
+      ]
+    },
+    'm2m-2374': {
+      name: 'Bank Millennium - Hypothekendarlehen',
+      margin: 'ab 1.95%',
+      commission: '0 PLN',
+      ltvMax: 'bis 90% LTV',
+      badge: '0 PLN Gebühr',
+      features: [
+        '0 PLN Startgebühr und keine Bearbeitungskosten',
+        'Kostenlose Ratenpause einmal pro Jahr',
+        'Vorzeitige Rückzahlung oder Sondertilgung kostenlos',
+        'Finanzierung bis zu 35 Jahren'
+      ]
+    },
+    'm2m-3042': {
+      name: 'VeloBank - Hypothekendarlehen VeloDom',
+      margin: 'ab 1.79%',
+      ltvMax: 'bis 90% LTV',
+      badge: 'Bonus bis 5000 PLN',
+      features: [
+        '5 Jahre Zinsbindung garantiert',
+        'Gutschein bis 5000 PLN für Media Expert oder Agata Meble',
+        '0% Abschlussgebühr für die Kreditvergabe',
+        'Schnelle digitale Kreditentscheidung'
+      ]
+    },
+    'm2m-3043': {
+      name: 'VeloBank - VeloDom für Fachkräfte',
+      margin: 'ab 1.75%',
+      ltvMax: 'bis 90% LTV',
+      badge: 'Für Spezialisten',
+      features: [
+        'Speziell für IT, Ärzte, Juristen und Architekten',
+        'Vereinfachte Einkommensprüfung per Erklärung',
+        '5000 PLN Bonus für die Wohneinrichtung',
+        'Priorisierte Antragsbearbeitung'
+      ]
+    },
+    'm2m-3044': {
+      name: 'VeloBank - VeloDom Umschuldung',
+      margin: 'ab 1.80%',
+      commission: '0 PLN',
+      ltvMax: 'bis 90% LTV',
+      badge: 'Umschuldung',
+      features: [
+        'Teure Hypothek von einer anderen Bank übertragen',
+        'Monatsrate durch niedrigeren Effektivzins senken',
+        '0 PLN Gebühr für den Umschuldungsprozess',
+        'Zusätzlicher Betrag für Renovierung möglich'
+      ]
+    },
+    'm2m-3166': {
+      name: 'Bank Millennium - Öko-Hypothekendarlehen',
+      margin: 'ab 1.69%',
+      commission: '0 PLN',
+      ltvMax: 'bis 90% LTV',
+      badge: 'Öko-Rabatt -0.5%',
+      features: [
+        'Margenrabatt für energieeffiziente Immobilien (Klasse A/B)',
+        '0 PLN Bearbeitungsgebühr',
+        'Kostenlose Online-Immobilienbewertung',
+        'Öko-Bonus zur Senkung der Gesamtkosten'
+      ]
+    }
+  };
+  return MORTGAGE_BANK_OFFERS.map((o) => ({ ...o, ...(deMap[o.id] || {}) }));
+}
+
 import { recordCalculationVisit } from '../lib/userSessionState';
 
 export function MortgageSimulator() {
   const navigate = useNavigate();
   const { isBrowserMode } = useViewMode();
+  const { language, tr, locale } = useLanguage();
 
   // Inicjalizacja z ostatnio wprowadzonych przez klienta wartości
   const initialSavedState = useMemo(() => {
@@ -222,12 +306,12 @@ export function MortgageSimulator() {
 
   const mortgageErrors = useMemo(() => {
     const errs: string[] = [];
-    if (propertyValue < 100000) errs.push('Wartość nieruchomości musi wynosić min. 100 000 zł');
-    if (downPayment >= propertyValue) errs.push('Wkład własny nie może być wyższy niż wartość nieruchomości');
-    if (downPayment < propertyValue * 0.10) errs.push('Minimalny wkład własny wynosi 10% (rekomendacja KNF)');
-    if (years < 5 || years > 35) errs.push('Okres kredytowania musi mieścić się w przedziale 5 - 35 lat');
+    if (propertyValue < 100000) errs.push(tr('Wartość nieruchomości musi wynosić min. 100 000 zł', 'Der Immobilienwert muss mind. 100.000 PLN betragen'));
+    if (downPayment >= propertyValue) errs.push(tr('Wkład własny nie może być wyższy niż wartość nieruchomości', 'Das Eigenkapital darf den Immobilienwert nicht übersteigen'));
+    if (downPayment < propertyValue * 0.10) errs.push(tr('Minimalny wkład własny wynosi 10% (rekomendacja KNF)', 'Das Mindesteigenkapital beträgt 10 % (KNF-Empfehlung)'));
+    if (years < 5 || years > 35) errs.push(tr('Okres kredytowania musi mieścić się w przedziale 5 - 35 lat', 'Die Laufzeit muss zwischen 5 und 35 Jahren liegen'));
     return errs;
-  }, [propertyValue, downPayment, years]);
+  }, [propertyValue, downPayment, years, tr]);
 
   const hasMortgageErrors = mortgageErrors.length > 0;
   // Przycisk ponawiania próby aktywny tylko wtedy, gdy poprawione zostały błędy
@@ -235,7 +319,7 @@ export function MortgageSimulator() {
 
   const handleRetryMortgageAttempt = () => {
     if (!isMortgageErrorFixed) return;
-    const now = new Date().toLocaleTimeString('pl-PL');
+    const now = new Date().toLocaleTimeString(locale);
     setMortgageAttemptTime(now);
     setMortgageAttemptProgress(100);
     setHadMortgagePreviousErrors(false);
@@ -243,36 +327,39 @@ export function MortgageSimulator() {
 
   const generateTextReport = () => {
     let report = `=========================================\n`;
-    report += `   RAPORT FINANSOWY - KREDYT HIPOTECZNY\n`;
+    report += tr(
+      `   RAPORT FINANSOWY - KREDYT HIPOTECZNY\n`,
+      `   FINANZBERICHT - HYPOTHEKENDARLEHEN\n`
+    );
     report += `=========================================\n`;
-    report += `Data wygenerowania: ${new Date().toLocaleDateString('pl-PL')} ${new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}\n\n`;
+    report += `${tr('Data wygenerowania', 'Erstellungsdatum')}: ${new Date().toLocaleDateString(locale)} ${new Date().toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}\n\n`;
 
-    report += `--- KLUCZOWE PARAMETRY NIERUCHOMOŚCI ---\n`;
-    report += `• Wartość nieruchomości: ${propertyValue.toLocaleString('pl-PL')} PLN\n`;
-    report += `• Wkład własny: ${downPayment.toLocaleString('pl-PL')} PLN (${((downPayment / propertyValue) * 100).toFixed(1)}% LTV)\n`;
-    report += `• Wnioskowana kwota kredytu: ${loanAmount.toLocaleString('pl-PL')} PLN\n`;
-    report += `• Okres kredytowania: ${years} lat (${years * 12} miesięcy)\n`;
-    report += `• Szacowane oprocentowanie: ${interestRate.toFixed(2)}%\n\n`;
+    report += tr(`--- KLUCZOWE PARAMETRY NIERUCHOMOŚCI ---\n`, `--- WICHTIGE IMMOBILIENPARAMETER ---\n`);
+    report += `• ${tr('Wartość nieruchomości', 'Immobilienwert')}: ${propertyValue.toLocaleString(locale)} PLN\n`;
+    report += `• ${tr('Wkład własny', 'Eigenkapital')}: ${downPayment.toLocaleString(locale)} PLN (${((downPayment / propertyValue) * 100).toFixed(1)}% LTV)\n`;
+    report += `• ${tr('Wnioskowana kwota kredytu', 'Beantragter Kreditbetrag')}: ${loanAmount.toLocaleString(locale)} PLN\n`;
+    report += `• ${tr('Okres kredytowania', 'Kreditlaufzeit')}: ${years} ${tr('lat', 'Jahre')} (${years * 12} ${tr('miesięcy', 'Monate')})\n`;
+    report += `• ${tr('Szacowane oprocentowanie', 'Geschätzter Zinssatz')}: ${interestRate.toFixed(2)}%\n\n`;
 
-    report += `--- WYLICZENIA I RATY ---\n`;
-    report += `• Miesięczna rata równa: ${monthlyPayment.toFixed(2)} PLN/mc\n`;
-    report += `• Suma odsetek w okresie spłaty: ${totalInterest.toFixed(2)} PLN\n`;
-    report += `• Całkowity koszt kredytu (z kapitałem): ${totalCost.toFixed(2)} PLN\n\n`;
+    report += tr(`--- WYLICZENIA I RATY ---\n`, `--- BERECHNUNGEN & RATEN ---\n`);
+    report += `• ${tr('Miesięczna rata równa', 'Monatliche Annuitätsrate')}: ${monthlyPayment.toFixed(2)} PLN/${tr('mc', 'Monat')}\n`;
+    report += `• ${tr('Suma odsetek w okresie spłaty', 'Gesamtzinsen über die Laufzeit')}: ${totalInterest.toFixed(2)} PLN\n`;
+    report += `• ${tr('Całkowity koszt kredytu (z kapitałem)', 'Gesamtkreditkosten (inkl. Kapital)')}: ${totalCost.toFixed(2)} PLN\n\n`;
 
     if (matchedOffer) {
-      report += `--- DOPASOWANA OFERTA AI ---\n`;
+      report += tr(`--- DOPASOWANA OFERTA AI ---\n`, `--- KI-ANGEBOTSEMPFEHLUNG ---\n`);
       report += `• Bank: ${matchedOffer.name}\n`;
-      if (matchedOffer.rrso) report += `• Oprocentowanie / RRSO: ${matchedOffer.rrso}\n`;
-      if (matchedOffer.description) report += `• Uzasadnienie: ${matchedOffer.description}\n`;
+      if (matchedOffer.rrso) report += `• ${tr('Oprocentowanie / RRSO', 'Zinssatz / Effektivzins')}: ${matchedOffer.rrso}\n`;
+      if (matchedOffer.description) report += `• ${tr('Uzasadnienie', 'Begründung')}: ${matchedOffer.description}\n`;
       report += `\n`;
     }
 
-    report += `--- WSKAZÓWKI OPTYMALIZACYJNE ---\n`;
+    report += tr(`--- WSKAZÓWKI OPTYMALIZACYJNE ---\n`, `--- OPTIMIERUNGSHINWEISE ---\n`);
     const dpTip = getDownPaymentTip();
     const yrTip = getYearsTip();
     if (dpTip) report += `• ${dpTip}\n`;
     if (yrTip) report += `• ${yrTip}\n`;
-    report += `• Pamiętaj o kosztach ubezpieczenia pomostowego i niska opłata taksy notarialnej.\n`;
+    report += `• ${tr('Pamiętaj o kosztach ubezpieczenia pomostowego i opłacie taksy notarialnej.', 'Berücksichtigen Sie auch Kosten für Zwischenfinanzierungsversicherung und Notargebühren.')}\n`;
     report += `=========================================\n`;
 
     return report;
@@ -391,13 +478,13 @@ export function MortgageSimulator() {
       }));
       recordCalculationVisit({
         route: '/mortgage',
-        title: 'Symulator Kredytu Hipotecznego',
-        badge: 'Hipoteka',
-        summary: `${propertyValue.toLocaleString('pl-PL')} zł • ${years} lat • Rata: ${Math.round(monthlyPayment).toLocaleString('pl-PL')} zł/mc`,
+        title: tr('Symulator Kredytu Hipotecznego', 'Hypothekenrechner'),
+        badge: tr('Hipoteka', 'Hypothek'),
+        summary: `${propertyValue.toLocaleString(locale)} zł • ${years} ${tr('lat', 'J.')} • ${tr('Rata', 'Rate')}: ${Math.round(monthlyPayment).toLocaleString(locale)} zł/${tr('mc', 'Monat')}`,
         updatedAt: Date.now()
       });
     } catch {}
-  }, [propertyValue, downPayment, years, interestRate, monthlyPayment]);
+  }, [propertyValue, downPayment, years, interestRate, monthlyPayment, tr, locale]);
 
   const getPropertyValueTip = () => {
     if (propertyValue <= 50000) return null;
@@ -406,7 +493,10 @@ export function MortgageSimulator() {
     const newRate = newLoan > 0 ? (newLoan * (interestRate / 100 / 12) * Math.pow(1 + interestRate / 100 / 12, years * 12)) / (Math.pow(1 + interestRate / 100 / 12, years * 12) - 1) : 0;
     const diff = monthlyPayment - newRate;
     if (diff <= 0) return null;
-    return `Zmniejszenie wartości o 50 tys. zł obniży ratę o ok. ${Math.round(diff)} zł/mc.`;
+    return tr(
+      `Zmniejszenie wartości o 50 tys. zł obniży ratę o ok. ${Math.round(diff)} zł/mc.`,
+      `Ein um 50 Tsd. PLN geringerer Wert senkt die Rate um ca. ${Math.round(diff)} PLN/Monat.`
+    );
   };
 
   const getDownPaymentTip = () => {
@@ -416,7 +506,10 @@ export function MortgageSimulator() {
     const newRate = (newLoan * (interestRate / 100 / 12) * Math.pow(1 + interestRate / 100 / 12, years * 12)) / (Math.pow(1 + interestRate / 100 / 12, years * 12) - 1);
     const diff = monthlyPayment - newRate;
     if (diff <= 0) return null;
-    return `Zwiększenie wkładu o 10 tys. zł obniży ratę o ok. ${Math.round(diff)} zł/mc.`;
+    return tr(
+      `Zwiększenie wkładu o 10 tys. zł obniży ratę o ok. ${Math.round(diff)} zł/mc.`,
+      `Eine Erhöhung des Eigenkapitals um 10 Tsd. PLN senkt die Rate um ca. ${Math.round(diff)} PLN/Monat.`
+    );
   };
 
   const getYearsTip = () => {
@@ -426,7 +519,10 @@ export function MortgageSimulator() {
     const diffRate = newRate - monthlyPayment;
     const diffTotal = (monthlyPayment * years * 12) - (newRate * newYears * 12);
     if (diffRate <= 0 || diffTotal <= 0) return null;
-    return `Skrócenie o 5 lat: rata wzrośnie o ${Math.round(diffRate)} zł/mc, ale zaoszczędzisz ${Math.round(diffTotal).toLocaleString('pl-PL')} zł na odsetkach.`;
+    return tr(
+      `Skrócenie o 5 lat: rata wzrośnie o ${Math.round(diffRate)} zł/mc, ale zaoszczędzisz ${Math.round(diffTotal).toLocaleString('pl-PL')} zł na odsetkach.`,
+      `Um 5 Jahre verkürzen: Rate steigt um ${Math.round(diffRate)} PLN/Monat, aber Sie sparen ${Math.round(diffTotal).toLocaleString('de-DE')} PLN an Zinsen.`
+    );
   };
 
   const schedule = useMemo(() => {
@@ -537,6 +633,8 @@ export function MortgageSimulator() {
     return '/api/go?offerId=m2m-2160&source=mortgage';
   };
 
+  const localizedBankOffers = useMemo(() => getLocalizedMortgageOffers(language), [language]);
+
   return (
     <div className="flex flex-col gap-6 w-full pb-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
       {/* Header Section */}
@@ -548,10 +646,10 @@ export function MortgageSimulator() {
             transition={{ type: "spring", stiffness: 400, damping: 17 }}
             onClick={() => navigate('/loan')}
             className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white hover:text-white text-xs font-bold transition-all group cursor-pointer"
-            title="Wróć do kalkulatora kredytów"
+            title={tr('Wróć do kalkulatora kredytów', 'Zurück zum Kreditrechner')}
           >
             <ArrowLeft size={14} className="text-[#DC143C] group-hover:-translate-x-1 transition-transform" />
-            <span>Wstecz / Kredyty</span>
+            <span>{tr('Wstecz / Kredyty', 'Zurück / Kredite')}</span>
           </motion.button>
           
           <div className="flex items-center gap-2">
@@ -562,7 +660,7 @@ export function MortgageSimulator() {
               onClick={() => setShowReportModal(true)} 
               className="flex items-center gap-1 text-[10px] uppercase font-black tracking-widest text-[#DC143C] hover:text-white transition-colors bg-[#DC143C]/10 px-3 py-1.5 rounded-full border border-[#DC143C]/30 shadow-[0_0_10px_rgba(220,20,60,0.2)]"
             >
-              <FileText className="w-3 h-3 text-[#DC143C]" /> Raport Tekstowy
+              <FileText className="w-3 h-3 text-[#DC143C]" /> {tr('Raport Tekstowy', 'Textbericht')}
             </motion.button>
             <motion.button 
               whileHover={{ scale: 1.05 }}
@@ -571,7 +669,7 @@ export function MortgageSimulator() {
               onClick={saveSimulation} 
               className="flex items-center gap-1 text-[10px] uppercase font-black tracking-widest text-white hover:text-[#DC143C] transition-colors bg-white/5 px-3 py-1.5 rounded-full border border-white/10"
             >
-              <Bookmark className="w-3 h-3" /> Zapisz
+              <Bookmark className="w-3 h-3" /> {tr('Zapisz', 'Speichern')}
             </motion.button>
             {savedSimulation && (
               <motion.button 
@@ -581,7 +679,7 @@ export function MortgageSimulator() {
                 onClick={() => setShowSavedComparison(true)} 
                 className="flex items-center gap-1 text-[10px] uppercase font-black tracking-widest text-[#DC143C] hover:text-white transition-colors bg-[#DC143C]/10 px-3 py-1.5 rounded-full border border-[#DC143C]/20"
               >
-                <ArrowLeftRight className="w-3 h-3" /> Porównaj
+                <ArrowLeftRight className="w-3 h-3" /> {tr('Porównaj', 'Vergleichen')}
               </motion.button>
             )}
           </div>
@@ -589,10 +687,10 @@ export function MortgageSimulator() {
         
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#DC143C]/10 border border-[#DC143C]/20 text-[#DC143C] text-[10px] font-bold uppercase tracking-widest mb-2">
           <Calculator size={12} />
-          Wylicz Swoja Rate
+          {tr('Wylicz Swoją Ratę', 'Rate berechnen')}
         </div>
         <h2 className="text-3xl font-black text-white leading-none tracking-tighter uppercase italic">
-          Wylicz Swoja Rate
+          {tr('Wylicz Swoją Ratę', 'Rate berechnen')}
         </h2>
       </div>
 
@@ -610,7 +708,7 @@ export function MortgageSimulator() {
                   <div className="flex items-center gap-2">
                     <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
                     <span className="font-medium">
-                      Przywrócono Twoje ostatnie parametry symulacji hipoteki
+                      {tr('Przywrócono Twoje ostatnie parametry symulacji hipoteki', 'Ihre letzten Hypothekensimulations-Parameter wurden wiederhergestellt')}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -618,12 +716,12 @@ export function MortgageSimulator() {
                       onClick={handleResetToDefaults}
                       className="text-[11px] font-bold text-zinc-300 hover:text-white underline cursor-pointer"
                     >
-                      Domyślne wartości
+                      {tr('Domyślne wartości', 'Standardwerte')}
                     </button>
                     <button
                       onClick={() => setShowRestoredNotice(false)}
                       className="text-zinc-400 hover:text-white text-xs px-1 cursor-pointer"
-                      title="Ukryj powiadomienie"
+                      title={tr('Ukryj powiadomienie', 'Hinweis ausblenden')}
                     >
                       ✕
                     </button>
@@ -635,15 +733,15 @@ export function MortgageSimulator() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-black/40 border border-white/5">
                 <div className="text-left text-xs">
                   <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400 block mb-0.5">
-                    Ostatnia próba symulacji
+                    {tr('Ostatnia próba symulacji', 'Letzter Simulationsversuch')}
                   </span>
                   <span className="text-white font-semibold text-xs">
                     {isMortgageErrorFixed ? (
-                      <span className="text-emerald-400 font-bold">✓ Błędy poprawione — możesz ponowić</span>
+                      <span className="text-emerald-400 font-bold">{tr('✓ Błędy poprawione — możesz ponowić', '✓ Fehler behoben — erneut versuchen')}</span>
                     ) : hasMortgageErrors ? (
-                      <span className="text-amber-400 font-medium">Popraw błędy parametrów</span>
+                      <span className="text-amber-400 font-medium">{tr('Popraw błędy parametrów', 'Parameterfehler korrigieren')}</span>
                     ) : (
-                      <span className="text-zinc-300">Zapisany stan kalkulacji</span>
+                      <span className="text-zinc-300">{tr('Zapisany stan kalkulacji', 'Gespeicherter Berechnungsstand')}</span>
                     )}
                   </span>
                 </div>
@@ -668,10 +766,10 @@ export function MortgageSimulator() {
                   )}
                   <div className="flex justify-between items-end">
                     <label className="text-[10px] text-white/40 uppercase font-black tracking-widest flex items-center gap-2">
-                      <Home size={12} className="group-hover:text-[#DC143C] transition-colors" /> Wartość Nieruchomości
+                      <Home size={12} className="group-hover:text-[#DC143C] transition-colors" /> {tr('Wartość Nieruchomości', 'Immobilienwert')}
                     </label>
                     <div className="text-2xl font-black text-white group-hover:text-[#DC143C] transition-colors group-hover:drop-shadow-[0_0_12px_rgba(220,20,60,0.8)]">
-                      {propertyValue.toLocaleString('pl-PL')} <span className="text-sm text-white/40">PLN</span>
+                      {propertyValue.toLocaleString(locale)} <span className="text-sm text-white/40">PLN</span>
                     </div>
                   </div>
                   <div className="relative pt-2 pb-2">
@@ -705,10 +803,10 @@ export function MortgageSimulator() {
                   )}
                   <div className="flex justify-between items-end">
                     <label className="text-[10px] text-white/40 uppercase font-black tracking-widest flex items-center gap-2">
-                      <Zap size={12} className="group-hover:text-[#DC143C] transition-colors" /> Wkład Własny
+                      <Zap size={12} className="group-hover:text-[#DC143C] transition-colors" /> {tr('Wkład Własny', 'Eigenkapital')}
                     </label>
                     <div className="text-2xl font-black text-white group-hover:text-[#DC143C] transition-colors group-hover:drop-shadow-[0_0_12px_rgba(220,20,60,0.8)]">
-                      {downPayment.toLocaleString('pl-PL')} <span className="text-sm text-white/40">PLN</span>
+                      {downPayment.toLocaleString(locale)} <span className="text-sm text-white/40">PLN</span>
                     </div>
                   </div>
                   <div className="relative pt-2 pb-2">
@@ -738,10 +836,10 @@ export function MortgageSimulator() {
                   )}
                   <div className="flex justify-between items-end">
                     <label className="text-[10px] text-white/40 uppercase font-black tracking-widest flex items-center gap-2">
-                      <Clock size={12} className="group-hover:text-[#DC143C] transition-colors" /> Okres Spłaty
+                      <Clock size={12} className="group-hover:text-[#DC143C] transition-colors" /> {tr('Okres Spłaty', 'Laufzeit')}
                     </label>
                     <div className="text-2xl font-black text-white group-hover:text-[#DC143C] transition-colors group-hover:drop-shadow-[0_0_12px_rgba(220,20,60,0.8)]">
-                      {years} <span className="text-sm text-white/40">LATA</span>
+                      {years} <span className="text-sm text-white/40">{tr('LATA', 'JAHRE')}</span>
                     </div>
                   </div>
                   <div className="relative pt-2 pb-2">
@@ -766,10 +864,10 @@ export function MortgageSimulator() {
                 <div className="space-y-4 group bg-black/30 p-4 rounded-2xl border border-white/5 hover:border-[#DC143C]/30 transition-colors sm:col-span-2">
                   <div className="flex justify-between items-center">
                     <label className="text-[10px] text-white/40 uppercase font-black tracking-widest flex items-center gap-2">
-                      <Calculator size={12} className="group-hover:text-[#DC143C] transition-colors" /> Kwota Kredytu
+                      <Calculator size={12} className="group-hover:text-[#DC143C] transition-colors" /> {tr('Kwota Kredytu', 'Kreditbetrag')}
                     </label>
                     <div className="text-2xl font-black text-white group-hover:text-[#DC143C] transition-colors group-hover:drop-shadow-[0_0_12px_rgba(220,20,60,0.8)]">
-                      {loanAmount.toLocaleString('pl-PL')} <span className="text-sm text-white/40">PLN</span>
+                      {loanAmount.toLocaleString(locale)} <span className="text-sm text-white/40">PLN</span>
                     </div>
                   </div>
                 </div>
@@ -778,9 +876,9 @@ export function MortgageSimulator() {
               {/* Result Summary */}
               <div className="bg-[#DC143C]/10 rounded-3xl p-6 border border-[#DC143C]/20 flex flex-col sm:flex-row items-center justify-between gap-6">
                 <div className="text-center sm:text-left">
-                  <span className="text-[10px] text-[#DC143C] uppercase font-black tracking-[0.2em] block mb-1">Miesięczna Rata</span>
+                  <span className="text-[10px] text-[#DC143C] uppercase font-black tracking-[0.2em] block mb-1">{tr('Miesięczna Rata', 'Monatliche Rate')}</span>
                   <p className="text-4xl font-black text-white tracking-tighter">
-                    {Math.round(monthlyPayment).toLocaleString('pl-PL')} <span className="text-xl text-white/40">zł</span>
+                    {Math.round(monthlyPayment).toLocaleString(locale)} <span className="text-xl text-white/40">{tr('zł', 'PLN')}</span>
                   </p>
                 </div>
                 <motion.button 
@@ -794,7 +892,7 @@ export function MortgageSimulator() {
                   {isMatching ? (
                     <div className="w-6 h-6 border-3 border-white/30 border-t-white rounded-full animate-spin" />
                   ) : (
-                    <><Zap size={20} /> Dopasuj Ofertę</>
+                    <><Zap size={20} /> {tr('Dopasuj Ofertę', 'Angebot finden')}</>
                   )}
                 </motion.button>
               </div>
@@ -817,19 +915,19 @@ export function MortgageSimulator() {
           {isBrowserMode && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="bg-zinc-900 border border-white/10 rounded-2xl p-3.5">
-                <p className="text-[10px] text-white/40 uppercase font-black tracking-widest mb-1">Kwota Kredytu</p>
-                <p className="text-base sm:text-lg font-black text-white">{loanAmount.toLocaleString('pl-PL')} zł</p>
+                <p className="text-[10px] text-white/40 uppercase font-black tracking-widest mb-1">{tr('Kwota Kredytu', 'Kreditbetrag')}</p>
+                <p className="text-base sm:text-lg font-black text-white">{loanAmount.toLocaleString(locale)} {tr('zł', 'PLN')}</p>
               </div>
               <div className="bg-zinc-900 border border-white/10 rounded-2xl p-3.5">
-                <p className="text-[10px] text-[#DC143C] uppercase font-black tracking-widest mb-1">Miesięczna Rata</p>
-                <p className="text-base sm:text-lg font-black text-[#DC143C]">{Math.round(monthlyPayment).toLocaleString('pl-PL')} zł</p>
+                <p className="text-[10px] text-[#DC143C] uppercase font-black tracking-widest mb-1">{tr('Miesięczna Rata', 'Monatsrate')}</p>
+                <p className="text-base sm:text-lg font-black text-[#DC143C]">{Math.round(monthlyPayment).toLocaleString(locale)} {tr('zł', 'PLN')}</p>
               </div>
               <div className="bg-zinc-900 border border-white/10 rounded-2xl p-3.5">
-                <p className="text-[10px] text-white/40 uppercase font-black tracking-widest mb-1">Koszt Odsetek</p>
-                <p className="text-base sm:text-lg font-black text-white">{Math.round(totalInterest).toLocaleString('pl-PL')} zł</p>
+                <p className="text-[10px] text-white/40 uppercase font-black tracking-widest mb-1">{tr('Koszt Odsetek', 'Zinskosten')}</p>
+                <p className="text-base sm:text-lg font-black text-white">{Math.round(totalInterest).toLocaleString(locale)} {tr('zł', 'PLN')}</p>
               </div>
               <div className="bg-zinc-900 border border-white/10 rounded-2xl p-3.5">
-                <p className="text-[10px] text-white/40 uppercase font-black tracking-widest mb-1">Wskaźnik LTV</p>
+                <p className="text-[10px] text-white/40 uppercase font-black tracking-widest mb-1">{tr('Wskaźnik LTV', 'LTV-Quote')}</p>
                 <p className="text-base sm:text-lg font-black text-white">
                   {propertyValue > 0 ? Math.round((loanAmount / propertyValue) * 100) : 0}%
                 </p>
@@ -846,8 +944,8 @@ export function MortgageSimulator() {
                     <TrendingUp size={20} />
                   </div>
                   <div>
-                    <h3 className="text-lg font-black text-white uppercase tracking-tight">Struktura Raty</h3>
-                    <p className="text-[10px] text-white/40 uppercase font-bold tracking-widest">Podział na kapitał i odsetki</p>
+                    <h3 className="text-lg font-black text-white uppercase tracking-tight">{tr('Struktura Raty', 'Ratenstruktur')}</h3>
+                    <p className="text-[10px] text-white/40 uppercase font-bold tracking-widest">{tr('Podział na kapitał i odsetki', 'Aufteilung in Tilgung und Zinsen')}</p>
                   </div>
                 </div>
                 <div className="h-[250px] w-full text-[10px] font-bold">
@@ -861,11 +959,11 @@ export function MortgageSimulator() {
                           contentStyle={{ backgroundColor: '#09090b', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '16px', padding: '12px' }}
                           itemStyle={{ color: '#fff', fontSize: '12px', fontWeight: 'bold' }}
                           cursor={{ fill: 'rgba(220,20,60,0.05)' }}
-                          formatter={(value: number) => [`${value.toLocaleString('pl-PL')} zł`, '']}
+                          formatter={(value: number) => [`${value.toLocaleString(locale)} ${tr('zł', 'PLN')}`, '']}
                         />
                         <Legend iconType="circle" wrapperStyle={{ paddingTop: '20px', textTransform: 'uppercase', letterSpacing: '1px', fontSize: '9px' }} />
-                        <Bar dataKey="kapital" name="Kapitał" stackId="a" fill="#ffffff" radius={[0, 0, 4, 4]} />
-                        <Bar dataKey="odsetki" name="Odsetki" stackId="a" fill="#DC143C" radius={[4, 4, 0, 0]} />
+                        <Bar dataKey="kapital" name={tr('Kapitał', 'Tilgung')} stackId="a" fill="#ffffff" radius={[0, 0, 4, 4]} />
+                        <Bar dataKey="odsetki" name={tr('Odsetki', 'Zinsen')} stackId="a" fill="#DC143C" radius={[4, 4, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   )}
@@ -877,8 +975,8 @@ export function MortgageSimulator() {
                     <ShieldCheck size={20} />
                   </div>
                   <div>
-                    <h3 className="text-lg font-black text-white uppercase tracking-tight">Spadek Zadłużenia</h3>
-                    <p className="text-[10px] text-white/40 uppercase font-bold tracking-widest">Progresja spłaty kapitału</p>
+                    <h3 className="text-lg font-black text-white uppercase tracking-tight">{tr('Spadek Zadłużenia', 'Schuldenabbau')}</h3>
+                    <p className="text-[10px] text-white/40 uppercase font-bold tracking-widest">{tr('Progresja spłaty kapitału', 'Verlauf der Restschuld')}</p>
                   </div>
                 </div>
                 <div className="h-[250px] w-full text-[10px] font-bold">
@@ -891,7 +989,7 @@ export function MortgageSimulator() {
                         <Tooltip 
                           contentStyle={{ backgroundColor: '#09090b', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '16px', padding: '12px' }}
                           itemStyle={{ color: '#fff', fontSize: '12px', fontWeight: 'bold' }}
-                          formatter={(value: number) => [`${value.toLocaleString('pl-PL')} zł`, 'Saldo']}
+                          formatter={(value: number) => [`${value.toLocaleString(locale)} ${tr('zł', 'PLN')}`, tr('Saldo', 'Restschuld')]}
                         />
                         <Line 
                           type="monotone" 
@@ -919,22 +1017,28 @@ export function MortgageSimulator() {
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#DC143C]/10 border border-[#DC143C]/20 text-[#DC143C] text-[10px] font-bold uppercase tracking-widest mb-1.5">
               <Building2 size={12} />
-              Aktualne Oferty Banków
+              {tr('Aktualne Oferty Banków', 'Aktuelle Bankangebote')}
             </div>
             <h3 className="text-xl sm:text-2xl font-black text-white tracking-tight uppercase">
-              Porównanie Ofert Kredytów Hipotecznych
+              {tr('Porównanie Ofert Kredytów Hipotecznych', 'Hypothekenangebote im Vergleich')}
             </h3>
             <p className="text-xs sm:text-sm text-zinc-400 mt-0.5">
-              Rzeczywiste stawki marż i raty przeliczone dla kwoty <strong className="text-white">{loanAmount.toLocaleString('pl-PL')} zł</strong> i okresu <strong className="text-white">{years} lat</strong>.
+              {tr(
+                'Rzeczywiste stawki marż i raty przeliczone dla kwoty ',
+                'Aktuelle Margen und Raten berechnet für den Betrag '
+              )}
+              <strong className="text-white">{loanAmount.toLocaleString(locale)} {tr('zł', 'PLN')}</strong>
+              {tr(' i okresu ', ' und eine Laufzeit von ')}
+              <strong className="text-white">{years} {tr('lat', 'Jahren')}</strong>.
             </p>
           </div>
           <div className="text-xs text-zinc-400 shrink-0">
-            Dostępnych ofert: <strong className="text-[#DC143C]">{MORTGAGE_BANK_OFFERS.length}</strong>
+            {tr('Dostępnych ofert', 'Verfügbare Angebote')}: <strong className="text-[#DC143C]">{localizedBankOffers.length}</strong>
           </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {MORTGAGE_BANK_OFFERS.map((bankOffer) => {
+          {localizedBankOffers.map((bankOffer) => {
             const offerMonthly = calculateOfferMonthlyPayment(bankOffer.rate);
             const isCurrentSelectedRate = Math.abs(interestRate - bankOffer.rate) < 0.05;
 
@@ -964,18 +1068,18 @@ export function MortgageSimulator() {
                   {/* Wyliczona rata dla tego banku */}
                   <div className="p-3.5 rounded-xl bg-black/40 border border-white/[0.06] mb-4">
                     <span className="text-[9px] uppercase font-bold tracking-widest text-zinc-400 block mb-0.5">
-                      Szacowana rata miesięczna
+                      {tr('Szacowana rata miesięczna', 'Geschätzte Monatsrate')}
                     </span>
                     <div className="flex items-baseline gap-1.5">
                       <span className="text-2xl font-black text-white font-mono">
-                        {Math.round(offerMonthly).toLocaleString('pl-PL')}
+                        {Math.round(offerMonthly).toLocaleString(locale)}
                       </span>
-                      <span className="text-xs font-bold text-zinc-400">zł / mc</span>
+                      <span className="text-xs font-bold text-zinc-400">{tr('zł / mc', 'PLN / Monat')}</span>
                     </div>
                     <div className="flex items-center justify-between mt-2 pt-2 border-t border-white/5 text-[11px] text-zinc-400">
-                      <span>RRSO: <strong className="text-white font-mono">{bankOffer.rrso}</strong></span>
-                      <span>Marża: <strong className="text-white font-mono">{bankOffer.margin}</strong></span>
-                      <span>Prowizja: <strong className="text-emerald-400 font-mono">{bankOffer.commission}</strong></span>
+                      <span>{tr('RRSO', 'Effektivzins')}: <strong className="text-white font-mono">{bankOffer.rrso}</strong></span>
+                      <span>{tr('Marża', 'Marge')}: <strong className="text-white font-mono">{bankOffer.margin}</strong></span>
+                      <span>{tr('Prowizja', 'Gebühr')}: <strong className="text-emerald-400 font-mono">{bankOffer.commission}</strong></span>
                     </div>
                   </div>
 
@@ -1003,7 +1107,9 @@ export function MortgageSimulator() {
                         : 'bg-white/5 text-zinc-400 hover:text-white hover:bg-white/10 border border-white/5'
                     }`}
                   >
-                    {isCurrentSelectedRate ? "✓ Aktywna w symulatorze" : "Symuluj z tą marżą"}
+                    {isCurrentSelectedRate
+                      ? tr("✓ Aktywna w symulatorze", "✓ Im Rechner aktiv")
+                      : tr("Symuluj z tą marżą", "Mit dieser Marge simulieren")}
                   </button>
 
                   <a
@@ -1013,7 +1119,7 @@ export function MortgageSimulator() {
                     onClick={(e) => e.stopPropagation()}
                     className="w-full py-3 px-4 rounded-xl bg-[#DC143C] hover:bg-[#b01030] text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-md shadow-[#DC143C]/20 transition-all cursor-pointer active:scale-95 text-center"
                   >
-                    <span>Złóż wniosek w banku</span>
+                    <span>{tr('Złóż wniosek w banku', 'Bei der Bank beantragen')}</span>
                     <ArrowRight size={14} />
                   </a>
                 </div>
@@ -1033,7 +1139,7 @@ export function MortgageSimulator() {
             <div className="flex items-center justify-between p-4 border-b border-white/10 shrink-0 bg-black/50">
               <h3 className="text-white font-bold uppercase tracking-widest flex items-center gap-2">
                 <ArrowLeftRight className="w-5 h-5 text-[#DC143C]" />
-                Porównanie
+                {tr('Porównanie', 'Vergleich')}
               </h3>
               <button onClick={() => setShowSavedComparison(false)} className="text-white/50 hover:text-white transition-colors">
                 <X className="w-6 h-6" />
@@ -1044,34 +1150,34 @@ export function MortgageSimulator() {
               <div className="flex flex-col gap-6 h-full">
                 {/* Aktualna Symulacja */}
                 <div className="bg-white/5 p-4 rounded-xl border border-[#DC143C]/30 flex flex-col space-y-4">
-                  <h4 className="text-white font-bold text-center uppercase tracking-widest mb-2 border-b border-white/10 pb-2 text-[#DC143C]">Bieżąca Symulacja</h4>
+                  <h4 className="text-white font-bold text-center uppercase tracking-widest mb-2 border-b border-white/10 pb-2 text-[#DC143C]">{tr('Bieżąca Symulacja', 'Aktuelle Simulation')}</h4>
                   <div className="space-y-2 text-sm">
-                    <p className="text-white/70 flex justify-between">Wartość: <span className="text-white font-bold">{propertyValue.toLocaleString('pl-PL')} PLN</span></p>
-                    <p className="text-white/70 flex justify-between">Wkład: <span className="text-white font-bold">{downPayment.toLocaleString('pl-PL')} PLN</span></p>
-                    <p className="text-white/70 flex justify-between">Okres: <span className="text-white font-bold">{years} lat</span></p>
-                    <p className="text-white/70 flex justify-between">RRSO: <span className="text-white font-bold">{interestRate}%</span></p>
+                    <p className="text-white/70 flex justify-between">{tr('Wartość', 'Wert')}: <span className="text-white font-bold">{propertyValue.toLocaleString(locale)} PLN</span></p>
+                    <p className="text-white/70 flex justify-between">{tr('Wkład', 'Eigenkapital')}: <span className="text-white font-bold">{downPayment.toLocaleString(locale)} PLN</span></p>
+                    <p className="text-white/70 flex justify-between">{tr('Okres', 'Laufzeit')}: <span className="text-white font-bold">{years} {tr('lat', 'Jahre')}</span></p>
+                    <p className="text-white/70 flex justify-between">{tr('RRSO', 'Effektivzins')}: <span className="text-white font-bold">{interestRate}%</span></p>
                   </div>
                   <div className="bg-[#111] p-3 rounded-lg border border-white/10 mt-2">
-                    <p className="text-[10px] text-[#DC143C] font-bold uppercase tracking-widest mb-1">Rata miesięczna</p>
-                    <p className="text-xl font-black text-white">{Math.round(monthlyPayment).toLocaleString('pl-PL')} PLN</p>
+                    <p className="text-[10px] text-[#DC143C] font-bold uppercase tracking-widest mb-1">{tr('Rata miesięczna', 'Monatliche Rate')}</p>
+                    <p className="text-xl font-black text-white">{Math.round(monthlyPayment).toLocaleString(locale)} PLN</p>
                   </div>
                 </div>
 
                 {/* Zapisana Symulacja */}
                 <div className="bg-white/5 p-4 rounded-xl border border-white/10 flex flex-col space-y-4">
                   <div className="flex justify-between items-center mb-2 border-b border-white/10 pb-2">
-                    <h4 className="text-white font-bold uppercase tracking-widest text-white/70">Zapisana Symulacja</h4>
-                    <span className="text-[10px] text-white/40">{new Date(savedSimulation.date).toLocaleDateString()}</span>
+                    <h4 className="text-white font-bold uppercase tracking-widest text-white/70">{tr('Zapisana Symulacja', 'Gespeicherte Simulation')}</h4>
+                    <span className="text-[10px] text-white/40">{new Date(savedSimulation.date).toLocaleDateString(locale)}</span>
                   </div>
                   <div className="space-y-2 text-sm">
-                    <p className="text-white/70 flex justify-between">Wartość: <span className="text-white font-bold">{savedSimulation.propertyValue.toLocaleString('pl-PL')} PLN</span></p>
-                    <p className="text-white/70 flex justify-between">Wkład: <span className="text-white font-bold">{savedSimulation.downPayment.toLocaleString('pl-PL')} PLN</span></p>
-                    <p className="text-white/70 flex justify-between">Okres: <span className="text-white font-bold">{savedSimulation.years} lat</span></p>
-                    <p className="text-white/70 flex justify-between">RRSO: <span className="text-white font-bold">{savedSimulation.interestRate}%</span></p>
+                    <p className="text-white/70 flex justify-between">{tr('Wartość', 'Wert')}: <span className="text-white font-bold">{savedSimulation.propertyValue.toLocaleString(locale)} PLN</span></p>
+                    <p className="text-white/70 flex justify-between">{tr('Wkład', 'Eigenkapital')}: <span className="text-white font-bold">{savedSimulation.downPayment.toLocaleString(locale)} PLN</span></p>
+                    <p className="text-white/70 flex justify-between">{tr('Okres', 'Laufzeit')}: <span className="text-white font-bold">{savedSimulation.years} {tr('lat', 'Jahre')}</span></p>
+                    <p className="text-white/70 flex justify-between">{tr('RRSO', 'Effektivzins')}: <span className="text-white font-bold">{savedSimulation.interestRate}%</span></p>
                   </div>
                   <div className="bg-[#111] p-3 rounded-lg border border-white/10 mt-2">
-                    <p className="text-[10px] text-white/50 font-bold uppercase tracking-widest mb-1">Rata miesięczna</p>
-                    <p className="text-xl font-black text-white">{Math.round(savedSimulation.monthlyPayment).toLocaleString('pl-PL')} PLN</p>
+                    <p className="text-[10px] text-white/50 font-bold uppercase tracking-widest mb-1">{tr('Rata miesięczna', 'Monatliche Rate')}</p>
+                    <p className="text-xl font-black text-white">{Math.round(savedSimulation.monthlyPayment).toLocaleString(locale)} PLN</p>
                   </div>
                 </div>
               </div>
@@ -1082,13 +1188,16 @@ export function MortgageSimulator() {
 
       {/* Informacja prawna / Nota o charakterze orientacyjnym */}
       <div className="p-4 rounded-xl bg-white/[0.02] border border-white/5 text-[11px] text-zinc-500 leading-relaxed text-center sm:text-left mt-6">
-        * Symulacja kredytu hipotecznego oraz wyliczenia harmonogramu i nadpłat mają charakter wyłącznie edukacyjno-poglądowy. Rzeczywiste warunki kredytu hipotecznego (w tym marża, wskaźnik WIBOR/WIRON, ubezpieczenia pomostowe i koszty okołokredytowe) określa bank w decyzji kredytowej. Wyliczenie nie stanowi oferty handlowej w rozumieniu art. 66 Kodeksu Cywilnego.
+        {tr(
+          '* Symulacja kredytu hipotecznego oraz wyliczenia harmonogramu i nadpłat mają charakter wyłącznie edukacyjno-poglądowy. Rzeczywiste warunki kredytu hipotecznego (w tym marża, wskaźnik WIBOR/WIRON, ubezpieczenia pomostowe i koszty okołokredytowe) określa bank w decyzji kredytowej. Wyliczenie nie stanowi oferty handlowej w rozumieniu art. 66 Kodeksu Cywilnego.',
+          '* Die Hypothekensimulation sowie Tilgungs- und Sondertilgungsberechnungen dienen ausschließlich zu Informations- und Bildungszwecken. Die tatsächlichen Kreditkonditionen (einschließlich Marge, WIBOR/WIRON-Referenzzins, Zwischenversicherungen und Nebenkosten) legt die Bank in ihrer Kreditentscheidung fest. Diese Berechnung stellt kein verbindliches Angebot dar.'
+        )}
       </div>
 
       <FinancialReportModal
         isOpen={showReportModal}
         onClose={() => setShowReportModal(false)}
-        title="Raport Kredytu Hipotecznego"
+        title={tr('Raport Kredytu Hipotecznego', 'Hypothekenbericht')}
         reportText={generateTextReport()}
       />
     </div>

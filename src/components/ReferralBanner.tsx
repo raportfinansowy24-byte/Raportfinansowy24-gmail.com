@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { Gift, Sparkles, Crown, ArrowRight, X } from 'lucide-react';
 import { referralService, ReferralState } from '../services/referral.service';
+import { useLanguage } from '../context/LanguageContext';
 
 interface ReferralBannerProps {
   onOpenModal: () => void;
 }
 
 export const ReferralBanner: React.FC<ReferralBannerProps> = ({ onOpenModal }) => {
+  const { tr } = useLanguage();
   const [state, setState] = useState<ReferralState>(referralService.getState());
   const [dismissed, setDismissed] = useState(false);
   const [showWelcomeBonus, setShowWelcomeBonus] = useState(false);
@@ -39,19 +41,22 @@ export const ReferralBanner: React.FC<ReferralBannerProps> = ({ onOpenModal }) =
 
           {showWelcomeBonus ? (
             <p className="truncate text-zinc-200">
-              <strong className="text-white font-bold">Bonus z polecenia!</strong> Otrzymujesz bezpłatny Raport Finansowy Premium.
+              <strong className="text-white font-bold">{tr('Bonus z polecenia!', 'Empfehlungsbonus!')}</strong>{' '}
+              {tr('Otrzymujesz bezpłatny Raport Finansowy Premium.', 'Sie erhalten einen kostenlosen Premium-Finanzbericht.')}
             </p>
           ) : state.isVipUnlimited ? (
             <p className="truncate text-zinc-200">
               <strong className="text-amber-400 font-bold flex-inline items-center gap-1">
                 <Crown size={12} className="inline mr-1" />
-                Status VIP Nielimitowany aktywny
-              </strong> – Ciesz się pełnym audytem każdej spółki bez ograniczeń!
+                {tr('Status VIP Nielimitowany aktywny', 'Unbegrenzter VIP-Status aktiv')}
+              </strong>{' '}
+              – {tr('Ciesz się pełnym audytem każdej spółki bez ograniczeń!', 'Genießen Sie unbegrenzte Unternehmensanalysen!')}
             </p>
           ) : (
             <p className="truncate text-zinc-200">
-              <strong className="text-white font-bold">Program Poleceń:</strong> Zaproś znajomego i odbierz{' '}
-              <span className="text-emerald-400 font-bold">+2 Raporty Premium gratis</span>!
+              <strong className="text-white font-bold">{tr('Program Poleceń:', 'Empfehlungsprogramm:')}</strong>{' '}
+              {tr('Zaproś znajomego i odbierz', 'Laden Sie Freunde ein und erhalten Sie')}{' '}
+              <span className="text-emerald-400 font-bold">{tr('+2 Raporty Premium gratis', '+2 kostenlose Premium-Berichte')}</span>!
             </p>
           )}
         </div>
@@ -61,14 +66,14 @@ export const ReferralBanner: React.FC<ReferralBannerProps> = ({ onOpenModal }) =
             onClick={onOpenModal}
             className="flex items-center gap-1 px-3 py-1 rounded-lg bg-[#DC143C] hover:bg-[#b01030] text-white font-bold text-[11px] shadow-sm transition-all cursor-pointer active:scale-95"
           >
-            <span>{state.isVipUnlimited ? 'Mój profil VIP' : 'Odbierz bonus'}</span>
+            <span>{state.isVipUnlimited ? tr('Mój profil VIP', 'Mein VIP-Profil') : tr('Odbierz bonus', 'Bonus sichern')}</span>
             <ArrowRight size={12} />
           </button>
 
           <button
             onClick={() => setDismissed(true)}
             className="p-1 text-zinc-400 hover:text-white rounded-lg transition-colors cursor-pointer"
-            title="Zamknij powiadomienie"
+            title={tr('Zamknij powiadomienie', 'Benachrichtigung schließen')}
           >
             <X size={14} />
           </button>

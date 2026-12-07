@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Bell, X, Check } from 'lucide-react';
 import { supabase, isSupabaseConfigured, getIsSupabaseAvailable, setSupabaseUnreachable } from '../lib/supabase';
+import { useLanguage } from '../context/LanguageContext';
 
 export interface AppNotification {
   id: string;
@@ -11,6 +12,7 @@ export interface AppNotification {
 }
 
 export function NotificationSystem() {
+  const { tr, locale } = useLanguage();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -157,14 +159,14 @@ export function NotificationSystem() {
           ></div>
           <div className="absolute right-0 mt-2 w-80 max-h-[400px] bg-[#111] border border-white/10 rounded-xl shadow-2xl z-50 flex flex-col overflow-hidden animate-in fade-in slide-in-from-top-2">
             <div className="p-3 border-b border-white/10 flex items-center justify-between bg-[#1a1a1a]">
-              <h3 className="text-sm font-bold text-white">Powiadomienia</h3>
+              <h3 className="text-sm font-bold text-white">{tr('Powiadomienia', 'Benachrichtigungen')}</h3>
               {unreadCount > 0 && (
                 <button
                   onClick={markAllAsRead}
                   className="text-[10px] text-[#DC143C] hover:text-white transition-colors flex items-center gap-1"
                 >
                   <Check className="w-3 h-3" />
-                  Oznacz wszystkie jako przeczytane
+                  {tr('Oznacz wszystkie jako przeczytane', 'Alle als gelesen markieren')}
                 </button>
               )}
             </div>
@@ -172,7 +174,7 @@ export function NotificationSystem() {
             <div className="overflow-y-auto flex-1 p-2 space-y-2 custom-scrollbar">
               {notifications.length === 0 ? (
                 <div className="text-center py-6 text-white/40 text-xs">
-                  Brak nowych powiadomień
+                  {tr('Brak nowych powiadomień', 'Keine neuen Benachrichtigungen')}
                 </div>
               ) : (
                 notifications.map((notification) => (
@@ -197,7 +199,7 @@ export function NotificationSystem() {
                       {notification.message}
                     </p>
                     <span className="text-[8px] text-white/30 mt-2 block">
-                      {new Date(notification.created_at).toLocaleString('pl-PL')}
+                      {new Date(notification.created_at).toLocaleString(locale)}
                     </span>
                   </div>
                 ))

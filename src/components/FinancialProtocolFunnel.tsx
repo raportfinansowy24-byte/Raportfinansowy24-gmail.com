@@ -1,8 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
-  ShieldAlert, 
   Flame, 
   AlertTriangle, 
   CheckCircle2, 
@@ -12,12 +11,10 @@ import {
   Mail, 
   Sparkles, 
   Clock, 
-  Zap, 
   ChevronRight, 
   Calculator,
   RefreshCw,
   TrendingDown,
-  ExternalLink,
   Terminal,
   Activity,
   Cpu,
@@ -25,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { useViewMode } from '../context/ViewModeContext';
+import { useLanguage } from '../context/LanguageContext';
 
 interface FinancialProtocolFunnelProps {
   onComplete?: (email: string, tier: string) => void;
@@ -34,6 +32,7 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
   const navigate = useNavigate();
   const { theme } = useTheme();
   const { isBrowserMode } = useViewMode();
+  const { tr } = useLanguage();
 
   const [currentStep, setCurrentStep] = useState<number>(1);
   const [selectedLossTier, setSelectedLossTier] = useState<string>('');
@@ -48,11 +47,11 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
   const [showExitWarning, setShowExitWarning] = useState<boolean>(false);
 
   const loadingSteps = [
-    "Nawiązywanie bezpiecznego połączenia z bazami bankowymi...",
-    "Skanowanie ukrytych prowizji, marż i kosztów pozaodsetkowych...",
-    "Kalkulacja rzeczywistego wskaźnika RRSO dla Twojego profilu...",
-    "Weryfikacja algorytmiczna ofert o najwyższym wskaźniku akceptacji...",
-    "Generowanie indywidualnego protokołu optymalizacji kosztów..."
+    tr('Nawiązywanie bezpiecznego połączenia z bazami bankowymi...', 'Sichere Verbindung zu den Bankdatenbanken wird hergestellt...'),
+    tr('Skanowanie ukrytych prowizji, marż i kosztów pozaodsetkowych...', 'Prüfung auf versteckte Provisionen, Margen und Nebenkosten...'),
+    tr('Kalkulacja rzeczywistego wskaźnika RRSO dla Twojego profilu...', 'Berechnung des realen effektiven Jahreszinses für Ihr Profil...'),
+    tr('Weryfikacja algorytmiczna ofert o najwyższym wskaźniku akceptacji...', 'Algorithmische Prüfung der Angebote mit höchster Bewilligungsquote...'),
+    tr('Generowanie indywidualnego protokołu optymalizacji kosztów...', 'Erstellung Ihres individuellen Kostenoptimierungs-Protokolls...')
   ];
 
   // Obsługa nawigacji wstecz
@@ -124,7 +123,7 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
     if (!emailRegex.test(cleanEmail)) {
-      setEmailError('Wprowadź prawidłowy adres e-mail (np. imie@gmail.com)');
+      setEmailError(tr('Wprowadź prawidłowy adres e-mail (np. imie@gmail.com)', 'Bitte geben Sie eine gültige E-Mail-Adresse ein (z. B. name@gmail.com)'));
       return;
     }
 
@@ -132,7 +131,6 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
     setIsSubmitting(true);
 
     try {
-      // 1. Zapis do backendu
       await fetch('/api/leads', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -144,7 +142,6 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
         })
       });
 
-      // 2. Zapis w pamięci przeglądarki dla personalizacji kalkulatora
       localStorage.setItem('protocol_unlocked', 'true');
       localStorage.setItem('protocol_email', cleanEmail);
       localStorage.setItem('protocol_loss_tier', selectedLossTier);
@@ -157,13 +154,11 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
         onComplete(cleanEmail, selectedLossTier);
       }
 
-      // Automatyczne przejście do głównego portalu po 1.8 sekundy
       setTimeout(() => {
         navigate('/loan');
       }, 1800);
     } catch (err) {
       console.error('Błąd zapisu leada:', err);
-      // Nawet w przypadku błędu sieci, odblokowujemy użytkownikowi kalkulator
       setIsSubmitted(true);
       setTimeout(() => {
         navigate('/loan');
@@ -174,11 +169,11 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
   };
 
   const stepsMeta = [
-    { num: 1, id: '01', tag: 'INSPEKCJA', name: 'Weryfikacja Strat', code: 'PROBE_LOSS' },
-    { num: 2, id: '02', tag: 'KALKULACJA', name: 'Roczny Przeciek', code: 'CALC_BURNDOWN' },
-    { num: 3, id: '03', tag: 'AUTORYZACJA', name: 'Gotowość Optym.', code: 'AUTH_OVERRIDE' },
-    { num: 4, id: '04', tag: 'SKANOWANIE', name: 'Silnik Zero-Fee', code: 'EXEC_AI_SCAN' },
-    { num: 5, id: '05', tag: 'ODBLOKOWANIE', name: 'Raport & Oferty', code: 'UNLOCK_ACCESS' }
+    { num: 1, id: '01', tag: tr('INSPEKCJA', 'INSPEKTION'), name: tr('Weryfikacja Strat', 'Verlustprüfung'), code: 'PROBE_LOSS' },
+    { num: 2, id: '02', tag: tr('KALKULACJA', 'KALKULATION'), name: tr('Roczny Przeciek', 'Jahresabfluss'), code: 'CALC_BURNDOWN' },
+    { num: 3, id: '03', tag: tr('AUTORYZACJA', 'FREIGABE'), name: tr('Gotowość Optym.', 'Optimierungsbereit'), code: 'AUTH_OVERRIDE' },
+    { num: 4, id: '04', tag: tr('SKANOWANIE', 'SCAN'), name: tr('Silnik Zero-Fee', 'Zero-Fee-Engine'), code: 'EXEC_AI_SCAN' },
+    { num: 5, id: '05', tag: tr('ODBLOKOWANIE', 'FREISCHALTUNG'), name: tr('Raport & Oferty', 'Bericht & Angebote'), code: 'UNLOCK_ACCESS' }
   ];
 
   return (
@@ -190,13 +185,15 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
         <button
           onClick={handleBack}
           className="flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl bg-zinc-900/90 hover:bg-[#1f1619] border border-white/20 hover:border-[#FF0033]/60 text-white font-mono text-xs sm:text-sm font-bold shadow-[0_2px_12px_rgba(0,0,0,0.5)] hover:shadow-[0_0_15px_rgba(255,0,51,0.25)] transition-all duration-200 group active:scale-95 cursor-pointer"
-          title={currentStep > 1 ? `Wróć do poprzedniego etapu (${currentStep - 1})` : 'Wróć do kalkulatora'}
+          title={currentStep > 1
+            ? tr(`Wróć do poprzedniego etapu (${currentStep - 1})`, `Zurück zu Schritt ${currentStep - 1}`)
+            : tr('Wróć do kalkulatora', 'Zurück zum Rechner')}
         >
           <ArrowLeft size={16} className="text-[#FF0033] group-hover:-translate-x-1 transition-transform" />
-          <span className="tracking-wide uppercase font-black">WSTECZ</span>
+          <span className="tracking-wide uppercase font-black">{tr('WSTECZ', 'ZURÜCK')}</span>
           {currentStep > 1 && (
             <span className="text-[11px] text-zinc-400 font-sans font-medium hidden sm:inline">
-              (do etapu 0{currentStep === 5 ? 3 : currentStep - 1})
+              ({tr('do etapu', 'zu Schritt')} 0{currentStep === 5 ? 3 : currentStep - 1})
             </span>
           )}
         </button>
@@ -204,15 +201,15 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
         <div className="flex items-center gap-2">
           <span className="text-[11px] font-mono text-zinc-400 hidden sm:inline-flex items-center gap-1.5 bg-white/5 px-2.5 py-1.5 rounded-lg border border-white/10">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span>KROK <strong className="text-white">{currentStep}</strong> / 5</span>
+            <span>{tr('KROK', 'SCHRITT')} <strong className="text-white">{currentStep}</strong> / 5</span>
           </span>
           <button
             onClick={() => navigate('/loan')}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 hover:text-white text-xs font-semibold transition-all"
-            title="Przejdź do standardowego kalkulatora"
+            title={tr('Przejdź do standardowego kalkulatora', 'Zum Standard-Kreditrechner wechseln')}
           >
             <Calculator size={13} />
-            <span className="hidden sm:inline">Kalkulator Kredytów</span>
+            <span className="hidden sm:inline">{tr('Kalkulator Kredytów', 'Kreditrechner')}</span>
           </button>
         </div>
       </div>
@@ -225,10 +222,10 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
             <button
               onClick={handleBack}
               className="flex items-center gap-1 text-[10px] font-mono font-bold text-zinc-300 hover:text-white bg-white/5 hover:bg-white/10 px-2 py-0.5 rounded border border-white/10 hover:border-[#DC143C]/40 transition-colors"
-              title="Cofnij"
+              title={tr('Cofnij', 'Zurück')}
             >
               <ArrowLeft size={10} className="text-[#FF0033]" />
-              <span>WSTECZ</span>
+              <span>{tr('WSTECZ', 'ZURÜCK')}</span>
             </button>
             <span className="text-zinc-600">|</span>
             <div className="flex items-center gap-1.5">
@@ -240,7 +237,7 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
             <div className="flex items-center gap-1.5 text-zinc-300 font-semibold">
               <Terminal size={12} className="text-[#FF0033]" />
               <span className="text-white/80">CORE_PROTOCOL://</span>
-              <span className="text-[#FF0033]">AUDYT_ANTY_PROWIZJA</span>
+              <span className="text-[#FF0033]">{tr('AUDYT_ANTY_PROWIZJA', 'GEBUEHREN_AUDIT')}</span>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -249,7 +246,7 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
               LIVE_FEED
             </span>
             <span className="text-[10px] font-bold text-zinc-400 bg-white/5 px-2 py-0.5 rounded border border-white/10">
-              ETAP [{currentStep}/05]
+              {tr('ETAP', 'STUFE')} [{currentStep}/05]
             </span>
           </div>
         </div>
@@ -260,7 +257,6 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
             {stepsMeta.map((s) => {
               const isPassed = currentStep > s.num;
               const isCurrent = currentStep === s.num;
-              const isPending = currentStep < s.num;
 
               return (
                 <div
@@ -273,7 +269,6 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
                       : 'bg-black/40 border-white/5 text-zinc-600 opacity-60'
                   }`}
                 >
-                  {/* Top line with stage ID & Status Indicator */}
                   <div className="flex items-center justify-between text-[9px] sm:text-[10px] font-bold leading-none mb-1">
                     <span className={isCurrent ? 'text-[#FF0033]' : isPassed ? 'text-emerald-400' : 'text-zinc-500'}>
                       {s.id}
@@ -287,7 +282,6 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
                     )}
                   </div>
 
-                  {/* Step Name */}
                   <div className="truncate">
                     <div className={`text-[10px] sm:text-[11px] font-bold truncate tracking-tight ${
                       isCurrent ? 'text-white' : isPassed ? 'text-emerald-300/90' : 'text-zinc-500'
@@ -299,7 +293,6 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
                     </div>
                   </div>
 
-                  {/* Active bottom glow bar */}
                   {isCurrent && (
                     <motion.div 
                       layoutId="terminal-active-step"
@@ -352,12 +345,11 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
           ? 'bg-black border-white/20 shadow-[0_0_40px_rgba(255,0,51,0.15)]'
           : 'bg-[#18181e]/90 border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.6)] backdrop-blur-xl'
       }`}>
-        {/* Subtelny ambient glow */}
         <div className="absolute -top-24 -right-24 w-60 h-60 bg-[#DC143C]/10 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute -bottom-24 -left-24 w-60 h-60 bg-red-600/10 rounded-full blur-3xl pointer-events-none" />
 
         <AnimatePresence mode="wait">
-          {/* KROK 1: Pytanie o skalę ukrytych prowizji */}
+          {/* KROK 1 */}
           {currentStep === 1 && (
             <motion.div
               key="step-1"
@@ -370,26 +362,34 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
               <div className="text-center space-y-2">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#DC143C]/15 border border-[#DC143C]/30 text-[#FF0033] text-[11px] font-black uppercase tracking-wider">
                   <Flame size={13} />
-                  Pilna Weryfikacja Kapitału
+                  {tr('Pilna Weryfikacja Kapitału', 'Dringende Kapitalprüfung')}
                 </div>
                 <h2 className="text-xl sm:text-2xl lg:text-3xl font-black text-white leading-tight">
-                  Ile pieniędzy banki kradną Ci co miesiąc w ukrytych prowizjach i zawyżonych ratach?
+                  {tr(
+                    'Ile pieniędzy banki kradną Ci co miesiąc w ukrytych prowizjach i zawyżonych ratach?',
+                    'Wie viel Geld verlieren Sie jeden Monat durch versteckte Gebühren und überhöhte Raten?'
+                  )}
                 </h2>
                 <p className="text-xs sm:text-sm text-zinc-400 max-w-lg mx-auto">
-                  Przeciętny kredytobiorca w Polsce płaci o 20-40% za dużo przez sztucznie napompowane marże, zbędne ubezpieczenia i ukryte prowizje przygotowawcze.
+                  {tr(
+                    'Przeciętny kredytobiorca w Polsce płaci o 20-40% za dużo przez sztucznie napompowane marże, zbędne ubezpieczenia i ukryte prowizje przygotowawcze.',
+                    'Der durchschnittliche Kreditnehmer zahlt 20–40 % zu viel durch überhöhte Margen, unnötige Versicherungen und versteckte Abschlussprovisionen.'
+                  )}
                 </p>
               </div>
 
               <div className="flex flex-col gap-3 pt-2">
                 <button
-                  onClick={() => handleSelectLossTier('low', 'Poniżej 1000 PLN', 'do 12 000 PLN')}
+                  onClick={() => handleSelectLossTier('low', tr('Poniżej 1000 PLN', 'Unter 1.000 PLN'), tr('do 12 000 PLN', 'bis zu 12.000 PLN'))}
                   className="group relative w-full text-left p-4 sm:p-5 rounded-2xl bg-white/5 hover:bg-[#DC143C]/15 border border-white/10 hover:border-[#DC143C]/50 transition-all duration-200 active:scale-[0.99] flex items-center justify-between"
                 >
                   <div>
                     <div className="font-bold text-white text-base group-hover:text-red-400 transition-colors flex items-center gap-2">
-                      <span>Poniżej 1 000 PLN miesięcznie</span>
+                      <span>{tr('Poniżej 1 000 PLN miesięcznie', 'Unter 1.000 PLN monatlich')}</span>
                     </div>
-                    <p className="text-xs text-zinc-400 mt-1">„Biednieję, ale powoli” – strata do 12 000 PLN rocznie</p>
+                    <p className="text-xs text-zinc-400 mt-1">
+                      {tr('„Biednieję, ale powoli” – strata do 12 000 PLN rocznie', '„Schleichender Verlust“ – bis zu 12.000 PLN pro Jahr')}
+                    </p>
                   </div>
                   <div className="w-8 h-8 rounded-full bg-white/5 group-hover:bg-[#DC143C] group-hover:text-white flex items-center justify-center text-zinc-400 transition-all">
                     <ChevronRight size={18} />
@@ -397,15 +397,17 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
                 </button>
 
                 <button
-                  onClick={() => handleSelectLossTier('mid', '1000 - 3000 PLN', 'od 12 000 do 36 000 PLN')}
+                  onClick={() => handleSelectLossTier('mid', tr('1000 - 3000 PLN', '1.000 – 3.000 PLN'), tr('od 12 000 do 36 000 PLN', '12.000 bis 36.000 PLN'))}
                   className="group relative w-full text-left p-4 sm:p-5 rounded-2xl bg-white/5 hover:bg-[#DC143C]/15 border border-white/10 hover:border-[#DC143C]/50 transition-all duration-200 active:scale-[0.99] flex items-center justify-between"
                 >
                   <div>
                     <div className="font-bold text-white text-base group-hover:text-red-400 transition-colors flex items-center gap-2">
-                      <span>1 000 – 3 000 PLN miesięcznie</span>
-                      <span className="px-2 py-0.5 rounded bg-red-500/20 text-red-400 text-[10px] font-bold uppercase">Najczęstsze</span>
+                      <span>{tr('1 000 – 3 000 PLN miesięcznie', '1.000 – 3.000 PLN monatlich')}</span>
+                      <span className="px-2 py-0.5 rounded bg-red-500/20 text-red-400 text-[10px] font-bold uppercase">{tr('Najczęstsze', 'Am häufigsten')}</span>
                     </div>
-                    <p className="text-xs text-zinc-400 mt-1">„Odczuwam poważną stratę” – ucieka równowartość wypłat</p>
+                    <p className="text-xs text-zinc-400 mt-1">
+                      {tr('„Odczuwam poważną stratę” – ucieka równowartość wypłat', '„Spürbarer Verlust“ – ein erheblicher Teil des Einkommens geht verloren')}
+                    </p>
                   </div>
                   <div className="w-8 h-8 rounded-full bg-white/5 group-hover:bg-[#DC143C] group-hover:text-white flex items-center justify-center text-zinc-400 transition-all">
                     <ChevronRight size={18} />
@@ -413,15 +415,17 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
                 </button>
 
                 <button
-                  onClick={() => handleSelectLossTier('high', 'Powyżej 3000 PLN', 'ponad 36 000 PLN')}
+                  onClick={() => handleSelectLossTier('high', tr('Powyżej 3000 PLN', 'Über 3.000 PLN'), tr('ponad 36 000 PLN', 'über 36.000 PLN'))}
                   className="group relative w-full text-left p-4 sm:p-5 rounded-2xl bg-white/5 hover:bg-[#DC143C]/15 border border-white/10 hover:border-[#DC143C]/50 transition-all duration-200 active:scale-[0.99] flex items-center justify-between"
                 >
                   <div>
                     <div className="font-bold text-white text-base group-hover:text-red-400 transition-colors flex items-center gap-2">
-                      <span>Powyżej 3 000 PLN miesięcznie</span>
-                      <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold uppercase">Krytyczne</span>
+                      <span>{tr('Powyżej 3 000 PLN miesięcznie', 'Über 3.000 PLN monatlich')}</span>
+                      <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold uppercase">{tr('Krytyczne', 'Kritisch')}</span>
                     </div>
-                    <p className="text-xs text-zinc-400 mt-1">„Zarabiam na system” – wielotysięczne straty kapitałowe</p>
+                    <p className="text-xs text-zinc-400 mt-1">
+                      {tr('„Zarabiam na system” – wielotysięczne straty kapitałowe', '„Arbeite für die Bank“ – Kapitalverluste in Zigtausender-Höhe')}
+                    </p>
                   </div>
                   <div className="w-8 h-8 rounded-full bg-white/5 group-hover:bg-[#DC143C] group-hover:text-white flex items-center justify-center text-zinc-400 transition-all">
                     <ChevronRight size={18} />
@@ -429,20 +433,19 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
                 </button>
               </div>
 
-              {/* Dolny odnośnik do bezpośredniego kalkulatora */}
               <div className="text-center pt-2">
                 <button
                   onClick={() => navigate('/loan')}
                   className="text-xs text-zinc-500 hover:text-zinc-300 underline underline-offset-4 transition-colors inline-flex items-center gap-1"
                 >
                   <Calculator size={13} />
-                  Przejdź od razu do standardowego kalkulatora kredytów
+                  {tr('Przejdź od razu do standardowego kalkulatora kredytów', 'Direkt zum Standard-Kreditrechner wechseln')}
                 </button>
               </div>
             </motion.div>
           )}
 
-          {/* KROK 2: Uświadomienie rocznej straty */}
+          {/* KROK 2 */}
           {currentStep === 2 && (
             <motion.div
               key="step-2"
@@ -458,10 +461,10 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
 
               <div className="space-y-3">
                 <span className="text-xs font-bold uppercase tracking-widest text-[#DC143C]">
-                  Wyliczenie Skali Przecieku
+                  {tr('Wyliczenie Skali Przecieku', 'Berechnung des jährlichen Abflusses')}
                 </span>
                 <h2 className="text-xl sm:text-2xl lg:text-3xl font-black text-white leading-tight">
-                  Przy poziomie <span className="text-[#FF0033]">{lossAmountText}</span> tracisz rocznie aż:
+                  {tr('Przy poziomie', 'Bei einem Niveau von')} <span className="text-[#FF0033]">{lossAmountText}</span> {tr('tracisz rocznie aż:', 'verlieren Sie jährlich bis zu:')}
                 </h2>
                 
                 <div className="py-4 px-6 rounded-2xl bg-black/40 border border-red-500/30 inline-block shadow-[inset_0_0_20px_rgba(220,20,60,0.15)]">
@@ -469,12 +472,15 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
                     {annualLossText}
                   </span>
                   <p className="text-[11px] text-zinc-400 uppercase tracking-widest mt-1">
-                    To równowartość luksusowych wakacji dla całej rodziny
+                    {tr('To równowartość luksusowych wakacji dla całej rodziny', 'Das entspricht einem Luxusurlaub für die ganze Familie')}
                   </p>
                 </div>
 
                 <p className="text-sm text-zinc-300 max-w-md mx-auto leading-relaxed pt-2">
-                  Czy chcesz natychmiast zobaczyć, w których umowach i prowizjach banki ukryły te pieniądze?
+                  {tr(
+                    'Czy chcesz natychmiast zobaczyć, w których umowach i prowizjach banki ukryły te pieniądze?',
+                    'Möchten Sie sofort sehen, in welchen Verträgen und Gebühren diese Kosten versteckt sind?'
+                  )}
                 </p>
               </div>
 
@@ -483,7 +489,7 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
                   onClick={() => setCurrentStep(3)}
                   className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-[#DC143C] to-[#B22222] hover:from-[#FF0033] hover:to-[#DC143C] text-white font-extrabold text-base sm:text-lg shadow-[0_0_25px_rgba(220,20,60,0.4)] transition-all transform active:scale-[0.98] flex items-center justify-center gap-2"
                 >
-                  <span>TAK, pokaż mi wycieki kapitału</span>
+                  <span>{tr('TAK, pokaż mi wycieki kapitału', 'JA, Kapitalverluste aufdecken')}</span>
                   <ArrowRight size={20} />
                 </button>
 
@@ -493,20 +499,20 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
                     className="py-3 px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 hover:border-white/30 active:scale-95"
                   >
                     <ArrowLeft size={16} className="text-[#FF0033]" />
-                    <span>Wróć do wyboru kwoty</span>
+                    <span>{tr('Wróć do wyboru kwoty', 'Zurück zur Betragsauswahl')}</span>
                   </button>
                   <button
                     onClick={() => setShowExitWarning(true)}
                     className="py-3 px-4 rounded-xl bg-white/5 hover:bg-white/10 text-xs text-zinc-400 hover:text-zinc-200 transition-colors"
                   >
-                    Nie, rezygnuję
+                    {tr('Nie, rezygnuję', 'Nein, abbrechen')}
                   </button>
                 </div>
               </div>
             </motion.div>
           )}
 
-          {/* KROK 3: Gotowość do wdrożenia cięć */}
+          {/* KROK 3 */}
           {currentStep === 3 && (
             <motion.div
               key="step-3"
@@ -522,28 +528,31 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
 
               <div className="space-y-3">
                 <span className="text-xs font-bold uppercase tracking-widest text-amber-400">
-                  Wymagana Autoryzacja Użytkownika
+                  {tr('Wymagana Autoryzacja Użytkownika', 'Nutzerautorisierung erforderlich')}
                 </span>
                 <h2 className="text-xl sm:text-2xl lg:text-3xl font-black text-white leading-tight">
-                  Zidentyfikowano krytyczne luki w finansach.
+                  {tr('Zidentyfikowano krytyczne luki w finansach.', 'Kritische Einsparpotenziale identifiziert.')}
                 </h2>
                 <p className="text-sm text-zinc-300 max-w-md mx-auto leading-relaxed">
-                  Jesteś gotowy wdrożyć agresywne cięcia kosztów, skonsolidować obciążenia i odzyskać pełną płynność finansową?
+                  {tr(
+                    'Jesteś gotowy wdrożyć agresywne cięcia kosztów, skonsolidować obciążenia i odzyskać pełną płynność finansową?',
+                    'Sind Sie bereit, Kosten gezielt zu senken, Verbindlichkeiten zu bündeln und Ihre volle finanzielle Liquidität zurückzugewinnen?'
+                  )}
                 </p>
               </div>
 
               <div className="bg-white/5 border border-white/10 rounded-2xl p-4 text-left space-y-2 text-xs text-zinc-300">
                 <div className="flex items-center gap-2 text-white font-bold">
                   <CheckCircle2 size={16} className="text-green-400" />
-                  <span>Dostęp do algorytmicznych ofert bez prowizji</span>
+                  <span>{tr('Dostęp do algorytmicznych ofert bez prowizji', 'Zugang zu algorithmisch geprüften Angeboten ohne Provision')}</span>
                 </div>
                 <div className="flex items-center gap-2 text-white font-bold">
                   <CheckCircle2 size={16} className="text-green-400" />
-                  <span>Obniżenie RRSO do rzeczywistych wartości rynkowych</span>
+                  <span>{tr('Obniżenie RRSO do rzeczywistych wartości rynkowych', 'Senkung des Effektivzinses auf marktgerechte Konditionen')}</span>
                 </div>
                 <div className="flex items-center gap-2 text-white font-bold">
                   <CheckCircle2 size={16} className="text-green-400" />
-                  <span>Zabezpieczenie przed podwyżkami stóp procentowych</span>
+                  <span>{tr('Zabezpieczenie przed podwyżkami stóp procentowych', 'Schutz vor künftigen Zinserhöhungen')}</span>
                 </div>
               </div>
 
@@ -553,7 +562,7 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
                   className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-[#DC143C] to-[#B22222] hover:from-[#FF0033] hover:to-[#DC143C] text-white font-extrabold text-base sm:text-lg shadow-[0_0_25px_rgba(220,20,60,0.4)] transition-all transform active:scale-[0.98] flex items-center justify-center gap-2"
                 >
                   <Flame size={20} />
-                  <span>TAK, uruchom protokół naprawczy</span>
+                  <span>{tr('TAK, uruchom protokół naprawczy', 'JA, Optimierungsprotokoll starten')}</span>
                 </button>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -562,20 +571,20 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
                     className="py-3 px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 hover:border-white/30 active:scale-95"
                   >
                     <ArrowLeft size={16} className="text-[#FF0033]" />
-                    <span>Wróć do wyliczenia strat</span>
+                    <span>{tr('Wróć do wyliczenia strat', 'Zurück zur Verlustberechnung')}</span>
                   </button>
                   <button
                     onClick={() => setShowExitWarning(true)}
                     className="py-3 px-4 rounded-xl bg-white/5 hover:bg-white/10 text-xs text-zinc-400 hover:text-zinc-200 transition-colors"
                   >
-                    Nie, rezygnuję
+                    {tr('Nie, rezygnuję', 'Nein, abbrechen')}
                   </button>
                 </div>
               </div>
             </motion.div>
           )}
 
-          {/* KROK 4: Skanowanie algorytmiczne (Scanning Engine) */}
+          {/* KROK 4 */}
           {currentStep === 4 && (
             <motion.div
               key="step-4"
@@ -585,7 +594,6 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
               transition={{ duration: 0.25 }}
               className="py-8 sm:py-12 flex flex-col items-center justify-center text-center space-y-6"
             >
-              {/* Animated Radar / Spinner */}
               <div className="relative w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center">
                 <div className="absolute inset-0 rounded-full border-4 border-white/5 border-t-[#DC143C] border-r-red-500 animate-spin" />
                 <div className="absolute inset-2 rounded-full border border-red-500/20 animate-ping opacity-30" />
@@ -596,14 +604,13 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
 
               <div className="space-y-3 max-w-md">
                 <span className="text-[11px] font-mono font-bold uppercase tracking-widest text-[#FF0033] bg-[#DC143C]/10 px-3 py-1 rounded-full border border-[#DC143C]/20">
-                  Algorytm Analityczny w toku
+                  {tr('Algorytm Analityczny w toku', 'Analysealgorithmus läuft')}
                 </span>
                 <p className="text-base sm:text-lg font-mono font-bold text-white min-h-[50px] flex items-center justify-center px-4">
                   {loadingSteps[loadingTextIndex]}
                 </p>
               </div>
 
-              {/* Progress Bar */}
               <div className="w-full max-w-xs space-y-1.5">
                 <div className="w-full bg-white/10 h-2.5 rounded-full overflow-hidden p-0.5 border border-white/5">
                   <motion.div 
@@ -613,14 +620,14 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
                   />
                 </div>
                 <div className="flex justify-between text-[11px] font-mono text-zinc-500 px-1">
-                  <span>Przetwarzanie danych</span>
+                  <span>{tr('Przetwarzanie danych', 'Datenverarbeitung')}</span>
                   <span className="text-white font-bold">{loadingProgress}%</span>
                 </div>
               </div>
             </motion.div>
           )}
 
-          {/* KROK 5: Finał & Odblokowanie Lead Formularzem */}
+          {/* KROK 5 */}
           {currentStep === 5 && (
             <motion.div
               key="step-5"
@@ -632,16 +639,16 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
             >
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-green-500/15 border border-green-500/30 text-green-400 text-xs font-bold uppercase tracking-wider">
                 <CheckCircle2 size={14} />
-                Analiza Ukończona Pomyślnie
+                {tr('Analiza Ukończona Pomyślnie', 'Analyse erfolgreich abgeschlossen')}
               </div>
 
               <div className="space-y-2">
                 <h2 className="text-2xl sm:text-3xl font-black text-white leading-tight">
-                  Twój Raport i Dostęp do Ukrytych Ofert są Gotowe.
+                  {tr('Twój Raport i Dostęp do Ukrytych Ofert są Gotowe.', 'Ihr Bericht und der Zugang zu geprüften Angeboten sind bereit.')}
                 </h2>
                 <div className="flex items-center justify-center gap-1.5 text-xs text-amber-300 font-semibold bg-amber-500/10 border border-amber-500/20 py-2 px-3 rounded-xl max-w-md mx-auto">
                   <Clock size={14} />
-                  <span>Dostęp wygasa za 24h. Zabezpieczamy unikalny klucz sesji.</span>
+                  <span>{tr('Dostęp wygasa za 24h. Zabezpieczamy unikalny klucz sesji.', 'Zugang läuft in 24h ab. Einmaliger Sitzungsschlüssel wird gesichert.')}</span>
                 </div>
               </div>
 
@@ -650,22 +657,22 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
                   <div className="w-12 h-12 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto">
                     <Unlock size={24} />
                   </div>
-                  <h3 className="font-bold text-white text-lg">Dostęp Odblokowany!</h3>
+                  <h3 className="font-bold text-white text-lg">{tr('Dostęp Odblokowany!', 'Zugang freigeschaltet!')}</h3>
                   <p className="text-xs text-emerald-300">
-                    Raport dla adresu <strong className="text-white">{email}</strong> został aktywowany. Przekierowujemy Cię do spersonalizowanego centrum ofert...
+                    {tr('Raport dla adresu', 'Bericht für die Adresse')} <strong className="text-white">{email}</strong> {tr('został aktywowany. Przekierowujemy Cię do spersonalizowanego centrum ofert...', 'wurde aktiviert. Wir leiten Sie zu den personalisierten Angeboten weiter...')}
                   </p>
                   <button
                     onClick={() => navigate('/loan')}
                     className="mt-3 px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs uppercase tracking-wider transition-all"
                   >
-                    Przejdź teraz do ofert
+                    {tr('Przejdź teraz do ofert', 'Jetzt zu den Angeboten')}
                   </button>
                 </div>
               ) : (
                 <form onSubmit={handleSubmitLead} className="space-y-4 max-w-md mx-auto text-left">
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-zinc-300 mb-1.5">
-                      Gdzie przesłać raport optymalizacji i odblokować oferty?
+                      {tr('Gdzie przesłać raport optymalizacji i odblokować oferty?', 'Wohin sollen wir den Optimierungsbericht senden?')}
                     </label>
                     <div className="relative">
                       <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-zinc-500">
@@ -676,7 +683,7 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
                         required
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        placeholder="Wpisz swój najlepszy e-mail..."
+                        placeholder={tr('Wpisz swój najlepszy e-mail...', 'Geben Sie Ihre E-Mail-Adresse ein...')}
                         className={`w-full pl-11 pr-4 py-3.5 sm:py-4 rounded-xl text-white placeholder-zinc-500 text-sm sm:text-base outline-none transition-all ${
                           emailError 
                             ? 'bg-red-950/20 border-2 border-red-500' 
@@ -697,12 +704,12 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
                     {isSubmitting ? (
                       <>
                         <RefreshCw size={18} className="animate-spin" />
-                        <span>Generowanie dostępu...</span>
+                        <span>{tr('Generowanie dostępu...', 'Zugang wird erstellt...')}</span>
                       </>
                     ) : (
                       <>
                         <Lock size={18} />
-                        <span>ODBLOKUJ MOJĄ OFERTĘ & RAPORT</span>
+                        <span>{tr('ODBLOKUJ MOJĄ OFERTĘ & RAPORT', 'ANGEBOT & BERICHT FREISCHALTEN')}</span>
                       </>
                     )}
                   </button>
@@ -713,11 +720,14 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
                     className="w-full py-2.5 px-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-white/80 hover:text-white text-xs font-bold transition-all flex items-center justify-center gap-2 active:scale-95"
                   >
                     <ArrowLeft size={15} className="text-[#FF0033]" />
-                    <span>Wróć do etapu autoryzacji</span>
+                    <span>{tr('Wróć do etapu autoryzacji', 'Zurück zur Freigabestufe')}</span>
                   </button>
 
                   <p className="text-[10px] text-zinc-500 text-center leading-relaxed">
-                    Szanujemy Twoją prywatność. Żadnego spamu. Zgodność z RODO. Dostęp do poufnych ofert ze zniżką prowizji.
+                    {tr(
+                      'Szanujemy Twoją prywatność. Żadnego spamu. Zgodność z RODO. Dostęp do poufnych ofert ze zniżką prowizji.',
+                      'Wir respektieren Ihre Privatsphäre. Kein Spam. DSGVO-konform. Zugang zu ausgewählten Angeboten ohne versteckte Provisionen.'
+                    )}
                   </p>
                 </form>
               )}
@@ -726,7 +736,7 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
         </AnimatePresence>
       </div>
 
-      {/* Modal ostrzeżenia przy próbie rezygnacji (Psychological confirmation) */}
+      {/* Modal ostrzeżenia przy próbie rezygnacji */}
       <AnimatePresence>
         {showExitWarning && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
@@ -740,17 +750,20 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
                 <AlertTriangle size={26} />
               </div>
               <h3 className="text-lg font-bold text-white leading-snug">
-                Czy na pewno chcesz zrezygnować i dalej tracić pieniądze?
+                {tr('Czy na pewno chcesz zrezygnować i dalej tracić pieniądze?', 'Möchten Sie wirklich abbrechen und weiterhin zu viel zahlen?')}
               </h3>
               <p className="text-xs text-zinc-400">
-                Bez uruchomienia protokołu banki nadal będą pobierać od Ciebie zbędne marże i prowizje. Pozostało tylko kilka sekund do odblokowania.
+                {tr(
+                  'Bez uruchomienia protokołu banki nadal będą pobierać od Ciebie zbędne marże i prowizje. Pozostało tylko kilka sekund do odblokowania.',
+                  'Ohne Optimierung berechnen Banken weiterhin unnötige Margen und Gebühren. Bis zur Freischaltung sind es nur wenige Sekunden.'
+                )}
               </p>
               <div className="flex flex-col gap-2 pt-2">
                 <button
                   onClick={() => setShowExitWarning(false)}
                   className="w-full py-3 rounded-xl bg-[#DC143C] hover:bg-[#FF0033] text-white font-bold text-xs uppercase tracking-wider transition-all"
                 >
-                  Wróć do optymalizacji
+                  {tr('Wróć do optymalizacji', 'Zurück zur Optimierung')}
                 </button>
                 <button
                   onClick={() => {
@@ -759,7 +772,7 @@ export const FinancialProtocolFunnel: React.FC<FinancialProtocolFunnelProps> = (
                   }}
                   className="w-full py-2.5 text-xs text-zinc-500 hover:text-zinc-300 transition-colors"
                 >
-                  Przejdź do zwykłego kalkulatora
+                  {tr('Przejdź do zwykłego kalkulatora', 'Zum Standardrechner wechseln')}
                 </button>
               </div>
             </motion.div>

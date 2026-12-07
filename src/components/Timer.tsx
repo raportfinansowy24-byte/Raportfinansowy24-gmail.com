@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import { useLanguage } from '../context/LanguageContext';
 
 export const Timer = ({ start = true, initialTime = 900 }: { start?: boolean, initialTime?: number }) => {
+  const { tr } = useLanguage();
   const [timeLeft, setTimeLeft] = useState(initialTime);
 
   useEffect(() => {
@@ -15,7 +17,7 @@ export const Timer = ({ start = true, initialTime = 900 }: { start?: boolean, in
     <div className="flex items-center justify-center gap-2 py-2 bg-[#DC143C]/10 rounded-xl border border-[#DC143C]/20">
       <div className="w-2 h-2 bg-[#DC143C] rounded-full animate-ping"></div>
       <span className="text-[10px] text-white/80 font-bold uppercase tracking-tighter">
-        Gwarancja warunków wygasa za: {Math.floor(timeLeft / 60)}:{(timeLeft % 60).toString().padStart(2, '0')}
+        {tr('Gwarancja warunków wygasa za:', 'Konditionsgarantie läuft ab in:')} {Math.floor(timeLeft / 60)}:{(timeLeft % 60).toString().padStart(2, '0')}
       </span>
     </div>
   );

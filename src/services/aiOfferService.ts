@@ -1,4 +1,5 @@
 import { fetchOffersFromApi } from "./apiClient";
+import { getCurrentLanguage } from "../context/LanguageContext";
 
 export interface Offer {
   id: string;
@@ -13,6 +14,9 @@ export interface Offer {
 }
 
 export async function getAiRecommendedOffers(quizData: Record<string, any>): Promise<Offer | null> {
+  const lang = getCurrentLanguage();
+  const isDe = lang === 'de';
+
   // 1. Pobierz aktualne oferty z serwera via cache client
   const availableOffers = await fetchOffersFromApi(quizData);
   
@@ -26,7 +30,7 @@ export async function getAiRecommendedOffers(quizData: Record<string, any>): Pro
     const response = await fetch('/api/ai-offers', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ quizData, availableOffers })
+      body: JSON.stringify({ quizData, availableOffers, lang })
     });
 
     if (!response.ok) {
@@ -44,9 +48,9 @@ export async function getAiRecommendedOffers(quizData: Record<string, any>): Pro
     return {
       id: recommended.id,
       name: recommended.name,
-      description: result.reasoning || 'Oferta dopasowana do Twojego profilu.',
+      description: result.reasoning || (isDe ? 'Angebot passend zu Ihrem Finanzprofil.' : 'Oferta dopasowana do Twojego profilu.'),
       interestRate: "0%", // Zastąpione przez RRSO w UI
-      maxAmount: result.maxAmount || "Zależnie od zdolności",
+      maxAmount: result.maxAmount || (isDe ? 'Abhängig von der Bonität' : 'Zależnie od zdolności'),
       rrso: result.rrso || "0%",
       decisionTime: result.decisionTime || "15 min",
       comment: recommended.comment,
