@@ -20,6 +20,7 @@ import { AnimatedNumber } from './AnimatedNumber';
 import { LastAttemptBar } from './LastAttemptBar';
 import { notifyPreferencesUpdated } from '../lib/offerToastBus';
 import { useLanguage, Language } from '../context/LanguageContext';
+import { buildSourceTag, buildTrackedPath, readContentAttribution } from '../lib/attribution';
 
 const getFaqQuestions = (lang: Language) => lang === 'de' ? [
   "Wie funktioniert eine Kreditumschuldung?",
@@ -913,6 +914,7 @@ export function LoanCalculator() {
     if (step === 2 && shouldFetchOffers) {
       const fetchAllData = async () => {
         setShouldFetchOffers(false);
+        const attribution = readContentAttribution();
         
         // Zapis leada do backendu /api/leads
         if (quizData.email) {
@@ -927,7 +929,8 @@ export function LoanCalculator() {
                 first_name: quizData.firstName,
                 amount: quizData.amount,
                 periodMonths: quizData.periodMonths,
-                goal: quizData.goal
+                goal: quizData.goal,
+                attribution
               }
             })
           }).catch(() => {});
@@ -983,15 +986,17 @@ export function LoanCalculator() {
   }, [step, shouldFetchOffers, quizData]);
 
   const getLoanOfferHref = (offerId?: string, directUrl?: string) => {
+    const attribution = readContentAttribution();
+    const sourceTag = buildSourceTag(attribution);
     const cleanId = offerId?.trim();
     if (cleanId) {
-      return `/api/go?offerId=${encodeURIComponent(cleanId)}&source=loan`;
+      return buildTrackedPath(`/api/go?offerId=${encodeURIComponent(cleanId)}&source=${encodeURIComponent(sourceTag || 'loan')}`, attribution);
     }
     const rawUrl = directUrl?.trim();
     if (rawUrl && (/^https?:\/\//i.test(rawUrl) || rawUrl.startsWith('/api/go'))) {
-      return rawUrl;
+      return rawUrl.startsWith('/api/go') ? buildTrackedPath(rawUrl, attribution) : rawUrl;
     }
-    return '/api/go?offerId=revolut-standard&source=loan';
+    return buildTrackedPath(`/api/go?offerId=revolut-standard&source=${encodeURIComponent(sourceTag || 'loan')}`, attribution);
   };
 
   const submitQuiz = async (finalData: Record<string, any>) => {

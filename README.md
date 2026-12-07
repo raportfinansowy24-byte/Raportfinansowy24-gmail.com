@@ -139,6 +139,12 @@ Kompleksowa platforma internetowa (Full-Stack SPA) łącząca niezależną anali
 
 ---
 
+## Parametry URL dla generatorów Shortów
+
+Linki do treści mogą zawierać krótkie identyfikatory atrybucji: `source` (źródło), `campaign` (kampania), `variant` (wariant kreacji) oraz `platform` (platforma publikacji), np. `/loan?source=tiktok&campaign=maj2026&variant=a&platform=shorts`. Wartości są ograniczane do znaków alfanumerycznych, `-` i `_`; nie należy przekazywać danych osobowych. Parametry są zachowywane w linkach ofertowych i w `metadata.attribution` leada. Endpoint `GET /api/content/resolve` zwraca docelowy `landingPath` bez zapisu danych i bez wykonywania przekierowania.
+
+---
+
 ## 🚀 Uruchomienie Lokalne (Quickstart)
 
 ### Wymagania:

@@ -13,6 +13,7 @@ import { handleGitHubWebhook, handleGetSyncStatus, handleManualPrRegistration } 
 import { createWarehouseZipBuffer } from "./src/server/warehouseExport.js";
 import { getDailyOfferStatus } from "./src/server/dailyVerification.js";
 import { getSeoRoute, renderSeoDocument, sendRobots, sendSitemap } from "./src/server/seoDocument.js";
+import { buildSourceTag, sanitizeAttributionValue, sanitizeContentAttribution } from "./src/lib/attribution.js";
 
 async function startServer() {
   const app = express();
@@ -70,6 +71,37 @@ async function startServer() {
   app.use("/api/offers/catalog", apiLimiter);
   app.use("/api/offers/daily-status", apiLimiter);
   app.use("/api/export", apiLimiter);
+
+  // Rozwiązuje landing page dla generatorów Shorts; endpoint jest bezstanowy i nie przekierowuje.
+  app.get("/api/content/resolve", (req, res) => {
+    const category = sanitizeAttributionValue(req.query.category) || "";
+    const campaign = sanitizeAttributionValue(req.query.campaign);
+    const source = sanitizeAttributionValue(req.query.source);
+    const variant = sanitizeAttributionValue(req.query.variant);
+    const platform = sanitizeAttributionValue(req.query.platform);
+    const categoryKey = category.toLowerCase();
+    const landingPath = categoryKey === "kredyty-hipoteczne" || categoryKey === "mortgage"
+      ? "/mortgage"
+      : categoryKey === "kredyty-gotowkowe" || categoryKey === "kredyty-konsolidacyjne"
+      ? "/loan"
+      : categoryKey === "konta"
+      ? "/bank-accounts"
+      : categoryKey === "lokaty" || categoryKey === "oszczednosci"
+      ? "/savings"
+      : "/";
+
+    res.json({
+      ok: true,
+      comparatorBaseUrl: (process.env.COMPARATOR_BASE_URL || `${req.protocol}://${req.get("host")}`).replace(/\/$/, ""),
+      category,
+      landingPath,
+      campaign: campaign || null,
+      source: source || null,
+      variant: variant || null,
+      platform: platform || null,
+      resolvedAt: new Date().toISOString(),
+    });
+  });
 
   // Model Context Protocol (MCP) dla Claude, Manus, ChatGPT
   app.post("/api/mcp", handleMcpJsonRpc);
@@ -215,7 +247,9 @@ async function startServer() {
       }
 
       // Sanityzacja parametru źródła (source)
-      const rawSource = typeof req.query.source === "string" && req.query.source.trim() ? req.query.source.trim().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 30) : "raport-finansowy";
+      const attribution = sanitizeContentAttribution(req.query);
+      const sourceTag = buildSourceTag(attribution);
+      const rawSource = sourceTag || (typeof req.query.source === "string" && req.query.source.trim() ? req.query.source.trim().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 30) : "raport-finansowy");
 
       // Zapisujemy unikalne kliknięcie (clickid generowany po stronie serwera jako UUIDv4 - nie może być nadpisany z zewnątrz)
       const clickid = await trackClick(req, offer, rawSource);
@@ -371,12 +405,17 @@ async function startServer() {
         return;
       }
 
+      const cleanMetadata = metadata && typeof metadata === "object" ? { ...metadata } : {};
+      const attribution = sanitizeContentAttribution(cleanMetadata.attribution);
+      if (Object.keys(attribution).length > 0) cleanMetadata.attribution = attribution;
+      else delete cleanMetadata.attribution;
+
       const lead = await leadManager.saveLead({
         email,
         source: source || "financial_funnel",
         lossTier,
         lossAmount,
-        metadata: { ...metadata, clientTimestamp: timestamp },
+        metadata: { ...cleanMetadata, clientTimestamp: timestamp },
       });
 
       res.status(201).json({
