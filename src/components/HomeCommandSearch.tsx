@@ -276,15 +276,15 @@ export const HomeCommandSearch: React.FC<HomeCommandSearchProps> = ({ query, onQ
     <div ref={containerRef} className="relative w-full z-30">
       <form
         onSubmit={handleSubmit}
-        className={`flex items-center gap-1.5 sm:gap-2 p-1.5 pl-3.5 sm:pl-4 rounded-2xl bg-[#121216] border transition-all duration-200 shadow-lg ${
+        className={`flex items-center gap-1.5 sm:gap-2 p-1.5 pl-3.5 sm:pl-4 rounded-2xl bg-[linear-gradient(145deg,#dc143c_0%,#a80e2d_50%,#630619_100%)] border transition-all duration-200 ${
           isFocused || isListening
-            ? 'border-[#DC143C]/70 ring-1 ring-[#DC143C]/25'
-            : 'border-white/[0.1] hover:border-white/20'
+            ? 'border-white/60 ring-2 ring-white/25 shadow-[inset_0_1px_2px_rgba(255,255,255,0.45),0_14px_32px_-8px_rgba(220,20,60,0.7)]'
+            : 'border-white/25 hover:border-white/45 shadow-[inset_0_1px_1px_rgba(255,255,255,0.35),0_10px_26px_-8px_rgba(220,20,60,0.55)]'
         }`}
       >
         <Search
           size={17}
-          className={`shrink-0 transition-colors ${isFocused || trimmed ? 'text-[#DC143C]' : 'text-zinc-400'}`}
+          className="shrink-0 text-white/90"
         />
 
         <input
@@ -305,7 +305,7 @@ export const HomeCommandSearch: React.FC<HomeCommandSearchProps> = ({ query, onQ
             'Wyszukaj produkt finansowy lub firmę po NIP',
             'Finanzprodukt oder Unternehmen per NIP suchen'
           )}
-          className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm text-white placeholder:text-zinc-500 focus:outline-none py-1.5"
+          className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm text-white placeholder:text-rose-100/75 focus:outline-none py-1.5"
         />
 
         {trimmed && (
@@ -317,7 +317,7 @@ export const HomeCommandSearch: React.FC<HomeCommandSearchProps> = ({ query, onQ
               inputRef.current?.focus();
             }}
             aria-label={tr('Wyczyść wyszukiwanie', 'Suche löschen')}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer shrink-0"
+            className="p-1.5 rounded-lg text-rose-100/80 hover:text-white hover:bg-white/15 transition-colors cursor-pointer shrink-0"
           >
             <X size={15} />
           </button>
@@ -331,8 +331,8 @@ export const HomeCommandSearch: React.FC<HomeCommandSearchProps> = ({ query, onQ
           title={tr('Wyszukiwanie głosowe', 'Sprachsuche')}
           className={`p-2 rounded-xl transition-all cursor-pointer shrink-0 border ${
             isListening
-              ? 'bg-[#DC143C] text-white border-[#DC143C] animate-pulse'
-              : 'bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 hover:text-white border-white/[0.08]'
+              ? 'bg-white text-[#9e0e2b] border-white animate-pulse'
+              : 'bg-white/15 hover:bg-white/25 text-white border-white/25'
           }`}
         >
           {isListening ? <MicOff size={16} /> : <Mic size={16} />}
@@ -340,7 +340,7 @@ export const HomeCommandSearch: React.FC<HomeCommandSearchProps> = ({ query, onQ
 
         <button
           type="submit"
-          className="min-h-[38px] sm:min-h-[40px] px-3.5 sm:px-5 rounded-xl bg-[#DC143C] hover:bg-[#b01030] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer shrink-0 whitespace-nowrap active:scale-[0.98]"
+          className="min-h-[38px] sm:min-h-[40px] px-3.5 sm:px-5 rounded-xl bg-white hover:bg-rose-50 text-[#9e0e2b] text-xs sm:text-sm font-black transition-colors cursor-pointer shrink-0 whitespace-nowrap shadow-sm active:scale-[0.98]"
         >
           {tr('Szukaj', 'Suchen')}
         </button>
