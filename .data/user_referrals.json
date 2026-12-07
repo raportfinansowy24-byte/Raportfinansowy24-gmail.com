@@ -93,5 +93,17 @@
     "referredByCode": null,
     "createdAt": "2026-10-03T05:47:41.626Z",
     "updatedAt": "2026-10-03T05:47:41.645Z"
+  },
+  "cf029c0d-82fa-437d-89d1-7eb925a10628": {
+    "userId": "cf029c0d-82fa-437d-89d1-7eb925a10628",
+    "myCode": "RF24-D6XS59",
+    "referralCount": 0,
+    "premiumCredits": 1,
+    "isVipUnlimited": false,
+    "unlockedNips": [],
+    "redeemedCodes": [],
+    "referredByCode": null,
+    "createdAt": "2026-12-07T06:04:49.438Z",
+    "updatedAt": "2026-12-07T06:04:49.438Z"
   }
 }
