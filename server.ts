@@ -5,7 +5,7 @@ import path from "path";
 import fs from "node:fs/promises";
 import { getLiveOffers, getOffersForProfile, OFFER_CATEGORIES, routeOffer } from "./src/server/router.js";
 import { trackClick, trackConversion } from "./src/server/tracker.js";
-import { searchAndFetchCompany, runGeminiCompanyDiagnostic, CURATED_COMPANIES } from "./src/server/companyService.js";
+import { searchAndFetchCompany, suggestCompaniesFromKrs, runGeminiCompanyDiagnostic, CURATED_COMPANIES } from "./src/server/companyService.js";
 import { referralManager } from "./src/server/referralManager.js";
 import { leadManager } from "./src/server/leadManager.js";
 import { handleMcpJsonRpc } from "./src/server/mcpServer.js";
@@ -429,8 +429,32 @@ async function startServer() {
     }
   });
 
+  // 5b. Endpoint autouzupełniania i filtrowania analiz finansowych z bazy KRS
+  app.get("/api/company/suggest", apiLimiter, async (req, res) => {
+    try {
+      const query = typeof req.query.q === "string"
+        ? req.query.q
+        : typeof req.query.query === "string"
+          ? req.query.query
+          : "";
+
+      if (query.trim().length < 2) {
+        res.json({ suggestions: [] });
+        return;
+      }
+
+      const rawLimit = Number(req.query.limit);
+      const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(10, Math.floor(rawLimit)) : 6;
+      const suggestions = await suggestCompaniesFromKrs(query, limit);
+      res.json({ suggestions });
+    } catch (error) {
+      console.error("[API /api/company/suggest] Błąd podpowiedzi KRS:", error);
+      res.json({ suggestions: [] });
+    }
+  });
+
   // 6. Endpoint wyszukiwania spółki (KRS, NIP, REGON, Nazwa)
-  app.get("/api/company/search", async (req, res) => {
+  app.get("/api/company/search", apiLimiter, async (req, res) => {
     try {
       const query = (req.query.q || req.query.query || "") as string;
       if (!query.trim()) {

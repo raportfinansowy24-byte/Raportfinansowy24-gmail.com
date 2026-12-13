@@ -104,3 +104,20 @@ export interface CompanyAuditReport {
   reportId: string;
   generatedAt: string;
 }
+
+export interface CompanySearchSuggestion {
+  name: string;
+  nip: string;
+  krs: string;
+  regon: string;
+  legalForm: string;
+  city: string;
+  pkdMain?: string;
+  revenue: number;
+  netProfit: number;
+  netMarginPercent: number;
+  yoyRevenueGrowth: number;
+  latestReportPeriod?: string;
+  source: 'curated' | 'krs_live' | 'mf_live';
+}
+

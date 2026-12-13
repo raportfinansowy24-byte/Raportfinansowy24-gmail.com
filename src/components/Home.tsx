@@ -52,6 +52,7 @@ export function Home() {
 
   // Stan wyszukiwarki głównej (filtrowanie na żywo + NIP/KRS)
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [hasCompanyMatches, setHasCompanyMatches] = useState<boolean>(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -282,7 +283,11 @@ export function Home() {
 
         {/* Pasek wyszukiwania (Command Search Bar) */}
         <div className="mb-3.5 sm:mb-5">
-          <HomeCommandSearch query={searchQuery} onQueryChange={setSearchQuery} />
+          <HomeCommandSearch
+            query={searchQuery}
+            onQueryChange={setSearchQuery}
+            onCompanyMatchesChange={setHasCompanyMatches}
+          />
         </div>
 
         {/* Asymmetric Dark Bento Grid (7 minimalistycznych kafelków dominujących na stronie głównej) */}
@@ -293,7 +298,8 @@ export function Home() {
             const searchableText = normalizeVoiceText(`${item.title} ${item.description} ${item.keywords}`);
             const textMatched = hasSearch && searchTokens.some((token) => searchableText.includes(token));
             const intentMatched = Boolean(activeSearchIntent && item.intentIds.includes(activeSearchIntent.id));
-            const isHighlighted = hasSearch && (textMatched || intentMatched);
+            const companyMatched = item.id === 'company' && hasSearch && hasCompanyMatches;
+            const isHighlighted = hasSearch && (textMatched || intentMatched || companyMatched);
             const isDimmed = hasSearch && !isHighlighted;
 
             return (

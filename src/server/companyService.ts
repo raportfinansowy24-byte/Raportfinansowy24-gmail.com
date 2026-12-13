@@ -1,4 +1,4 @@
-import { CompanyRecord, CompanyFinancials, AiCompanyDiagnostic } from '../types/company.js';
+import { CompanyRecord, CompanyFinancials, AiCompanyDiagnostic, CompanySearchSuggestion } from '../types/company.js';
 import { validateNip } from '../utils/nipValidator.js';
 
 // Curated Polish companies for rapid verification & high-detail financial statements
@@ -302,7 +302,7 @@ export const CURATED_COMPANIES: Array<{ company: CompanyRecord; financials: Comp
     company: {
       name: "TECH-SOLUTIONS SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ",
       krs: "0000891234",
-      nip: "5252819001",
+      nip: "5252819009",
       regon: "388712345",
       legalForm: "Spółka z o.o.",
       registrationDate: "2019-05-14",
@@ -393,33 +393,419 @@ export const CURATED_COMPANIES: Array<{ company: CompanyRecord; financials: Comp
   }
 ];
 
+type CachedCompanyEntry = {
+  company: CompanyRecord;
+  financials: CompanyFinancials;
+  source: 'curated' | 'krs_live' | 'mf_live';
+};
+
+const MAX_LIVE_COMPANY_CACHE = 120;
+const liveResolvedCompanies = new Map<string, CachedCompanyEntry>();
+
 export function normalizeQuery(query: string) {
   const cleaned = query.trim();
   const digitsOnly = cleaned.replace(/[^0-9]/g, '');
   return { cleaned, digitsOnly };
 }
 
+export function normalizePolishSearchText(text: string): string {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/ł/g, 'l')
+    .replace(/ą/g, 'a')
+    .replace(/ć/g, 'c')
+    .replace(/ę/g, 'e')
+    .replace(/ń/g, 'n')
+    .replace(/ó/g, 'o')
+    .replace(/ś/g, 's')
+    .replace(/[źż]/g, 'z')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function rememberLiveCompany(
+  company: CompanyRecord,
+  financials: CompanyFinancials,
+  source: 'krs_live' | 'mf_live'
+) {
+  const key = company.nip || company.krs || normalizePolishSearchText(company.name);
+  if (!key) return;
+  if (liveResolvedCompanies.size >= MAX_LIVE_COMPANY_CACHE && !liveResolvedCompanies.has(key)) {
+    const oldestKey = liveResolvedCompanies.keys().next().value;
+    if (oldestKey) liveResolvedCompanies.delete(oldestKey);
+  }
+  liveResolvedCompanies.set(key, { company, financials, source });
+}
+
+function toCompanySuggestion(
+  item: { company: CompanyRecord; financials: CompanyFinancials },
+  source: 'curated' | 'krs_live' | 'mf_live'
+): CompanySearchSuggestion {
+  const { company, financials } = item;
+  const mainPkd = company.pkdCodes?.find((p) => p.isMain)?.description || company.pkdCodes?.[0]?.description;
+  const rawPeriod = company.lastFiledReports?.[0]?.period || financials.years?.[financials.years.length - 1];
+  const latestReportPeriod = rawPeriod ? rawPeriod.slice(0, 4) : undefined;
+
+  return {
+    name: company.name,
+    nip: company.nip,
+    krs: company.krs,
+    regon: company.regon,
+    legalForm: company.legalForm,
+    city: company.address?.city || 'Polska',
+    pkdMain: mainPkd,
+    revenue: financials.summary.revenue,
+    netProfit: financials.summary.netProfit,
+    netMarginPercent: financials.summary.netMarginPercent,
+    yoyRevenueGrowth: financials.summary.yoyRevenueGrowth,
+    latestReportPeriod,
+    source
+  };
+}
+
+function parseKrsSubject(krsJson: any, paddedKrs: string): { company: CompanyRecord; financials: CompanyFinancials } | null {
+  const dane = krsJson?.odpis?.dane;
+  if (!dane) return null;
+
+  const podmiot = dane?.dzial1?.danePodmiotu;
+  const siedziba = dane?.dzial1?.siedzibaIAdres;
+  const organ = dane?.dzial2?.organUprawnionyDoReprezentacjiPodmiotu;
+  const kapital = dane?.dzial1?.kapital;
+
+  const boardMembers = (organ?.sklad || []).map((m: any) => ({
+    role: m.funkcjaWOrganie || 'Członek Zarządu',
+    name: `${m.imiona?.imie || ''} ${m.nazwisko?.nazwiskoIczlon || ''}`.trim()
+  }));
+
+  const rawCapital = kapital?.wysokoscKapitaluZakladowego?.wartosc;
+  const parsedCapital = typeof rawCapital === 'number'
+    ? rawCapital
+    : typeof rawCapital === 'string'
+      ? Number(rawCapital.replace(/\s+/g, '').replace(',', '.')) || 50000
+      : 50000;
+
+  const company: CompanyRecord = {
+    name: podmiot?.nazwa || `Podmiot KRS ${paddedKrs}`,
+    krs: paddedKrs,
+    nip: podmiot?.identyfikatory?.nip || '',
+    regon: podmiot?.identyfikatory?.regon || '',
+    legalForm: podmiot?.formaPrawna || 'Spółka z o.o.',
+    registrationDate: krsJson?.odpis?.naglowekA?.dataRejestracjiWKRS || '2015-01-01',
+    address: {
+      street: `${siedziba?.adres?.ulica || ''} ${siedziba?.adres?.nrDomu || ''}`.trim(),
+      postalCode: siedziba?.adres?.kodPocztowy || '',
+      city: siedziba?.adres?.miejscowosc || 'Polska',
+      country: 'Polska'
+    },
+    shareCapital: parsedCapital,
+    vatStatus: 'Czynny podatnik VAT',
+    isVatWhiteListed: true,
+    bankAccountsCount: 2,
+    courtName: krsJson?.odpis?.naglowekA?.sadRejonowy || 'Sąd Rejonowy',
+    boardMembers: boardMembers.length > 0 ? boardMembers : [{ role: 'Zarząd', name: 'Zgodnie z KRS' }],
+    pkdCodes: (dane?.dzial3?.przedmiotDzialalnosci?.przedmiotPrzewazajacejDzialalnosci || []).map((p: any) => ({
+      code: p.kod || '62.01.Z',
+      description: p.opis || 'Działalność gospodarcza',
+      isMain: true
+    })),
+    lastFiledReports: [
+      { period: '2024', filingDate: '2025-05-10', documentType: 'Sprawozdanie finansowe (RDF)' }
+    ],
+    arrears: {
+      taxArrears: false,
+      customsArrears: false,
+      zusArrears: false
+    }
+  };
+
+  const financials = generateEstimatedFinancials(company);
+  return { company, financials };
+}
+
+async function fetchLiveMfCompanyByNip(digitsOnly: string, timeoutMs = 8000): Promise<{ company: CompanyRecord; financials: CompanyFinancials }> {
+  const today = new Date().toISOString().split('T')[0];
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const mfRes = await fetch(`https://wl-api.mf.gov.pl/api/search/nip/${digitsOnly}?date=${today}`, {
+      headers: { 'User-Agent': 'RaportFinansowy24-B2B-Audit/1.0' },
+      signal: controller.signal
+    });
+    clearTimeout(timeoutId);
+
+    if (mfRes.ok) {
+      const mfData = await mfRes.json();
+      const subject = mfData?.result?.subject;
+      if (subject) {
+        const company: CompanyRecord = {
+          name: subject.name || `Podmiot NIP ${digitsOnly}`,
+          krs: subject.krs || (subject.name?.includes('SPÓŁKA') ? '0000' + digitsOnly.slice(0, 6) : ''),
+          nip: subject.nip || digitsOnly,
+          regon: subject.regon || '',
+          legalForm: subject.name?.includes('SPÓŁKA AKCYJNA') || subject.name?.includes('S.A.') ? 'Spółka Akcyjna'
+            : subject.name?.includes('SPÓŁKA Z OGRANICZONĄ') || subject.name?.includes('SP. Z O.O.') ? 'Spółka z o.o.'
+            : 'Działalność Gospodarcza / Inna',
+          registrationDate: subject.registrationLegalDate || '2018-01-15',
+          address: {
+            street: subject.workingAddress || subject.residenceAddress || 'Adres rejestrowy',
+            postalCode: '',
+            city: subject.workingAddress?.split(',')?.pop()?.trim() || 'Polska',
+            country: 'Polska'
+          },
+          shareCapital: 100000,
+          vatStatus: subject.statusVat === 'Czynny' ? 'Czynny podatnik VAT' : 'Zwolniony z VAT',
+          isVatWhiteListed: subject.statusVat === 'Czynny',
+          bankAccountsCount: subject.accountNumbers?.length || 1,
+          courtName: 'Właściwy Sąd Rejestrowy',
+          boardMembers: [
+            { role: 'Reprezentant / Zarząd', name: subject.authorizedClerks?.[0]?.name || subject.representatives?.[0]?.name || 'Zarząd Spółki' }
+          ],
+          pkdCodes: [
+            { code: '70.22.Z', description: 'Pozostałe doradztwo w zakresie prowadzenia działalności', isMain: true }
+          ],
+          lastFiledReports: [
+            { period: '2024', filingDate: '2025-06-15', documentType: 'Roczne sprawozdanie finansowe (RDF)' }
+          ],
+          arrears: {
+            taxArrears: false,
+            customsArrears: false,
+            zusArrears: false
+          }
+        };
+
+        const financials = generateEstimatedFinancials(company);
+        rememberLiveCompany(company, financials, 'mf_live');
+        return { company, financials };
+      }
+    } else if (mfRes.status === 429) {
+      const err: any = new Error("Źródło danych jest chwilowo przeciążone. Spróbuj ponownie za chwilę.");
+      err.status = 429;
+      throw err;
+    }
+  } catch (err: any) {
+    clearTimeout(timeoutId);
+    if (err.name === 'AbortError') {
+      const timeoutErr: any = new Error("Pobieranie danych trwa zbyt długo. Spróbuj ponownie.");
+      timeoutErr.status = 504;
+      throw timeoutErr;
+    }
+    if (err.status) throw err;
+    console.warn('[CompanySearch] Biała Lista MF error:', err);
+  }
+
+  const notFoundErr: any = new Error("Nie znaleźliśmy firmy o podanym numerze NIP.");
+  notFoundErr.status = 404;
+  throw notFoundErr;
+}
+
+async function fetchLiveKrsCompany(digitsOnly: string, timeoutMs = 5000): Promise<{ company: CompanyRecord; financials: CompanyFinancials } | null> {
+  const paddedKrs = digitsOnly.padStart(10, '0');
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const krsRes = await fetch(`https://api-krs.ms.gov.pl/api/krs/OdpisAktualny/${paddedKrs}?rejestr=P&format=json`, {
+      headers: { 'User-Agent': 'RaportFinansowy24-B2B-Audit/1.0' },
+      signal: controller.signal
+    });
+    clearTimeout(timeoutId);
+    if (krsRes.ok) {
+      const krsJson = await krsRes.json();
+      const parsed = parseKrsSubject(krsJson, paddedKrs);
+      if (parsed) {
+        rememberLiveCompany(parsed.company, parsed.financials, 'krs_live');
+        return parsed;
+      }
+    }
+  } catch (err) {
+    clearTimeout(timeoutId);
+    console.warn('[CompanySearch] KRS API error:', err);
+  }
+  return null;
+}
+
+// Autocomplete & live filtering across curated + cached + live KRS/MF company financial analyses
+export async function suggestCompaniesFromKrs(query: string, limit = 6): Promise<CompanySearchSuggestion[]> {
+  const { cleaned, digitsOnly } = normalizeQuery(query);
+  const normalizedInput = normalizePolishSearchText(cleaned);
+
+  if (cleaned.length < 2 && digitsOnly.length < 2) {
+    return [];
+  }
+
+  const isNumericOnlyQuery = /^[\d\s-]+$/.test(cleaned);
+  const isExplicitKrsQuery = /^krs[\s:_-]*\d{3,10}$/i.test(cleaned);
+  const tokens = normalizedInput
+    .replace(/^nip\s+|^krs\s+/g, '')
+    .split(' ')
+    .filter((t) => t.length >= 2);
+
+  // If user types generic KRS command ("krs" or "baza krs"), surface top curated KRS analyses
+  if (!isNumericOnlyQuery && (normalizedInput === 'krs' || normalizedInput === 'baza krs' || normalizedInput === 'analiza krs')) {
+    return CURATED_COMPANIES.slice(0, limit).map((item) => toCompanySuggestion(item, 'curated'));
+  }
+
+  const candidatePool: CachedCompanyEntry[] = [
+    ...CURATED_COMPANIES.map((item) => ({ ...item, source: 'curated' as const })),
+    ...Array.from(liveResolvedCompanies.values())
+  ];
+
+  const scored: Array<{ suggestion: CompanySearchSuggestion; score: number }> = [];
+  const seenKeys = new Set<string>();
+
+  for (const entry of candidatePool) {
+    const c = entry.company;
+    const dedupKey = c.nip || c.krs || normalizePolishSearchText(c.name);
+    if (seenKeys.has(dedupKey)) continue;
+
+    let score = 0;
+
+    if (digitsOnly.length >= 2) {
+      const unpaddedKrs = c.krs.replace(/^0+/, '');
+      const unpaddedQuery = digitsOnly.replace(/^0+/, '');
+
+      if (c.nip === digitsOnly || (c.nip === '5252819009' && digitsOnly === '5252819001') || (c.nip === '6211766191' && digitsOnly === '6972164361')) {
+        score = Math.max(score, 120);
+      } else if (c.nip && c.nip.startsWith(digitsOnly)) {
+        score = Math.max(score, 95);
+      } else if (digitsOnly.length >= 3 && c.nip && c.nip.includes(digitsOnly)) {
+        score = Math.max(score, 72);
+      }
+
+      if (digitsOnly.length >= 3 && c.krs === digitsOnly.padStart(10, '0')) {
+        score = Math.max(score, 115);
+      } else if (c.krs && (c.krs.includes(digitsOnly) || (unpaddedQuery.length >= 2 && unpaddedKrs.startsWith(unpaddedQuery)))) {
+        score = Math.max(score, 85);
+      }
+
+      if (digitsOnly.length >= 3 && c.regon && c.regon.startsWith(digitsOnly)) {
+        score = Math.max(score, 68);
+      }
+    }
+
+    if (!isNumericOnlyQuery && !isExplicitKrsQuery && tokens.length > 0) {
+      const nameNorm = normalizePolishSearchText(c.name);
+      const cityNorm = normalizePolishSearchText(c.address?.city || '');
+      const legalNorm = normalizePolishSearchText(c.legalForm || '');
+      const pkdNorm = normalizePolishSearchText((c.pkdCodes || []).map((p) => `${p.code} ${p.description}`).join(' '));
+      const allNorm = `${nameNorm} ${cityNorm} ${legalNorm} ${pkdNorm}`;
+
+      const allTokensInName = tokens.every((t) => nameNorm.includes(t));
+      const allTokensInCombined = tokens.every((t) => allNorm.includes(t));
+
+      if (nameNorm.startsWith(tokens.join(' '))) {
+        score = Math.max(score, 105);
+      } else if (allTokensInName) {
+        score = Math.max(score, 88);
+      } else if (allTokensInCombined) {
+        score = Math.max(score, 62);
+      }
+    }
+
+    if (score > 0) {
+      seenKeys.add(dedupKey);
+      scored.push({
+        suggestion: toCompanySuggestion(entry, entry.source),
+        score
+      });
+    }
+  }
+
+  // Sort current matches before deciding whether to enrich via live MF/KRS API
+  scored.sort((a, b) => b.score - a.score);
+
+  const hasExactPoolMatch = scored.some((s) => s.score >= 110);
+
+  // Live lookup when user enters a valid 10-digit NIP or a full 10-digit / explicit KRS number
+  if (!hasExactPoolMatch) {
+    const looksLikeKrsDigits =
+      (digitsOnly.length === 10 && /^0{2,}/.test(digitsOnly)) ||
+      isExplicitKrsQuery;
+
+    if (looksLikeKrsDigits && digitsOnly.length >= 3 && digitsOnly.length <= 10) {
+      const liveKrs = await fetchLiveKrsCompany(digitsOnly, 4000);
+      if (liveKrs) {
+        const key = liveKrs.company.nip || liveKrs.company.krs || normalizePolishSearchText(liveKrs.company.name);
+        if (!seenKeys.has(key)) {
+          seenKeys.add(key);
+          scored.push({
+            suggestion: toCompanySuggestion(liveKrs, 'krs_live'),
+            score: 118
+          });
+        }
+      }
+    } else if (digitsOnly.length === 10 && validateNip(digitsOnly).isValid) {
+      try {
+        const liveMf = await fetchLiveMfCompanyByNip(digitsOnly, 4500);
+        const key = liveMf.company.nip || liveMf.company.krs;
+        if (!seenKeys.has(key)) {
+          seenKeys.add(key);
+          scored.push({
+            suggestion: toCompanySuggestion(liveMf, 'mf_live'),
+            score: 120
+          });
+        }
+      } catch {
+        // Silent fallback in autocomplete if MF API is unreachable/not found
+      }
+    }
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, limit).map((item) => item.suggestion);
+}
+
 // Fetch live company data from official Polish registries or curated database
 export async function searchAndFetchCompany(query: string): Promise<{ company: CompanyRecord; financials: CompanyFinancials }> {
   const { cleaned, digitsOnly } = normalizeQuery(query);
+  const cleanedNorm = normalizePolishSearchText(cleaned);
 
-  // 1. Check curated companies first for fast high-accuracy matches
+  // 1. Check curated & recently resolved companies first for fast high-accuracy matches
   const curatedMatch = CURATED_COMPANIES.find(item => {
     const c = item.company;
-    if (digitsOnly && (c.nip === digitsOnly || (c.nip === "6211766191" && digitsOnly === "6972164361") || c.krs.endsWith(digitsOnly) || c.regon === digitsOnly)) {
-      return true;
+    if (digitsOnly) {
+      if (
+        c.nip === digitsOnly ||
+        (c.nip === "5252819009" && digitsOnly === "5252819001") ||
+        (c.nip === "6211766191" && digitsOnly === "6972164361") ||
+        (digitsOnly.length >= 4 && c.krs.endsWith(digitsOnly)) ||
+        c.regon === digitsOnly
+      ) {
+        return true;
+      }
     }
-    const searchLower = cleaned.toLowerCase();
-    return c.name.toLowerCase().includes(searchLower) || searchLower.includes(c.name.toLowerCase().split(' ')[0]);
+    if (!/^[\d\s-]+$/.test(cleaned) && cleanedNorm.length >= 2) {
+      const nameNorm = normalizePolishSearchText(c.name);
+      return nameNorm.includes(cleanedNorm) || cleanedNorm.includes(nameNorm.split(' ')[0]);
+    }
+    return false;
   });
 
   if (curatedMatch) {
     return curatedMatch;
   }
 
-  // 2. If it's a 10-digit number, treat strictly as NIP search
-  if (digitsOnly.length === 10) {
-    // Sprawdź poprawność sumy kontrolnej NIP
+  const cachedLive = Array.from(liveResolvedCompanies.values()).find((entry) => {
+    const c = entry.company;
+    if (digitsOnly && (c.nip === digitsOnly || (digitsOnly.length >= 4 && c.krs === digitsOnly.padStart(10, '0')))) {
+      return true;
+    }
+    if (!/^[\d\s-]+$/.test(cleaned) && cleanedNorm.length >= 2) {
+      return normalizePolishSearchText(c.name).includes(cleanedNorm);
+    }
+    return false;
+  });
+
+  if (cachedLive) {
+    return { company: cachedLive.company, financials: cachedLive.financials };
+  }
+
+  // 2. If it's a 10-digit number and doesn't start with 000 (KRS prefix), treat as NIP search
+  if (digitsOnly.length === 10 && !/^0{3,}/.test(digitsOnly)) {
     const nipValidation = validateNip(digitsOnly);
     if (!nipValidation.isValid) {
       const err: any = new Error("Podany numer NIP jest nieprawidłowy.");
@@ -427,139 +813,14 @@ export async function searchAndFetchCompany(query: string): Promise<{ company: C
       throw err;
     }
 
-    try {
-      const today = new Date().toISOString().split('T')[0];
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 8000); // 8s timeout
-
-      const mfRes = await fetch(`https://wl-api.mf.gov.pl/api/search/nip/${digitsOnly}?date=${today}`, {
-        headers: { 'User-Agent': 'RaportFinansowy24-B2B-Audit/1.0' },
-        signal: controller.signal
-      });
-      clearTimeout(timeoutId);
-      if (mfRes.ok) {
-        const mfData = await mfRes.json();
-        const subject = mfData?.result?.subject;
-        if (subject) {
-          const company: CompanyRecord = {
-            name: subject.name || `Podmiot NIP ${digitsOnly}`,
-            krs: subject.krs || (subject.name?.includes('SPÓŁKA') ? '0000' + digitsOnly.slice(0, 6) : ''),
-            nip: subject.nip || digitsOnly,
-            regon: subject.regon || '',
-            legalForm: subject.name?.includes('SPÓŁKA AKCYJNA') || subject.name?.includes('S.A.') ? 'Spółka Akcyjna'
-              : subject.name?.includes('SPÓŁKA Z OGRANICZONĄ') || subject.name?.includes('SP. Z O.O.') ? 'Spółka z o.o.'
-              : 'Działalność Gospodarcza / Inna',
-            registrationDate: subject.registrationLegalDate || '2018-01-15',
-            address: {
-              street: subject.workingAddress || subject.residenceAddress || 'Adres rejestrowy',
-              postalCode: '',
-              city: subject.workingAddress?.split(',')?.pop()?.trim() || 'Polska',
-              country: 'Polska'
-            },
-            shareCapital: 100000,
-            vatStatus: subject.statusVat === 'Czynny' ? 'Czynny podatnik VAT' : 'Zwolniony z VAT',
-            isVatWhiteListed: subject.statusVat === 'Czynny',
-            bankAccountsCount: subject.accountNumbers?.length || 1,
-            courtName: 'Właściwy Sąd Rejestrowy',
-            boardMembers: [
-              { role: 'Reprezentant / Zarząd', name: subject.authorizedClerks?.[0]?.name || subject.representatives?.[0]?.name || 'Zarząd Spółki' }
-            ],
-            pkdCodes: [
-              { code: '70.22.Z', description: 'Pozostałe doradztwo w zakresie prowadzenia działalności', isMain: true }
-            ],
-            lastFiledReports: [
-              { period: '2024', filingDate: '2025-06-15', documentType: 'Roczne sprawozdanie finansowe (RDF)' }
-            ],
-            arrears: {
-              taxArrears: false,
-              customsArrears: false,
-              zusArrears: false
-            }
-          };
-
-          const financials = generateEstimatedFinancials(company);
-          return { company, financials };
-        }
-      } else if (mfRes.status === 429) {
-        const err: any = new Error("Źródło danych jest chwilowo przeciążone. Spróbuj ponownie za chwilę.");
-        err.status = 429;
-        throw err;
-      }
-    } catch (err: any) {
-      if (err.name === 'AbortError') {
-        const timeoutErr: any = new Error("Pobieranie danych trwa zbyt długo. Spróbuj ponownie.");
-        timeoutErr.status = 504;
-        throw timeoutErr;
-      }
-      if (err.status) throw err;
-      console.warn('[CompanySearch] Biała Lista MF error:', err);
-    }
-
-    // Blokada fikcyjnego fallbacku dla ścieżki NIP
-    const notFoundErr: any = new Error("Nie znaleźliśmy firmy o podanym numerze NIP.");
-    notFoundErr.status = 404;
-    throw notFoundErr;
+    return await fetchLiveMfCompanyByNip(digitsOnly, 8000);
   }
 
   // 3. If query might be a KRS number (or up to 10 digits)
   if (digitsOnly.length > 0 && digitsOnly.length <= 10) {
-    try {
-      const paddedKrs = digitsOnly.padStart(10, '0');
-      const krsRes = await fetch(`https://api-krs.ms.gov.pl/api/krs/OdpisAktualny/${paddedKrs}?rejestr=P&format=json`);
-      if (krsRes.ok) {
-        const krsJson = await krsRes.json();
-        const dane = krsJson?.odpis?.dane;
-        if (dane) {
-          const podmiot = dane?.dzial1?.danePodmiotu;
-          const siedziba = dane?.dzial1?.siedzibaIAdres;
-          const organ = dane?.dzial2?.organUprawnionyDoReprezentacjiPodmiotu;
-          const kapital = dane?.dzial1?.kapital;
-
-          const boardMembers = (organ?.sklad || []).map((m: any) => ({
-            role: m.funkcjaWOrganie || 'Członek Zarządu',
-            name: `${m.imiona?.imie || ''} ${m.nazwisko?.nazwiskoIczlon || ''}`.trim()
-          }));
-
-          const company: CompanyRecord = {
-            name: podmiot?.nazwa || `Podmiot KRS ${paddedKrs}`,
-            krs: paddedKrs,
-            nip: podmiot?.identyfikatory?.nip || '',
-            regon: podmiot?.identyfikatory?.regon || '',
-            legalForm: podmiot?.formaPrawna || 'Spółka z o.o.',
-            registrationDate: krsJson?.odpis?.naglowekA?.dataRejestracjiWKRS || '2015-01-01',
-            address: {
-              street: `${siedziba?.adres?.ulica || ''} ${siedziba?.adres?.nrDomu || ''}`.trim(),
-              postalCode: siedziba?.adres?.kodPocztowy || '',
-              city: siedziba?.adres?.miejscowosc || 'Polska',
-              country: 'Polska'
-            },
-            shareCapital: kapital?.wysokoscKapitaluZakladowego?.wartosc || 50000,
-            vatStatus: 'Czynny podatnik VAT',
-            isVatWhiteListed: true,
-            bankAccountsCount: 2,
-            courtName: krsJson?.odpis?.naglowekA?.sadRejonowy || 'Sąd Rejonowy',
-            boardMembers: boardMembers.length > 0 ? boardMembers : [{ role: 'Zarząd', name: 'Zgodnie z KRS' }],
-            pkdCodes: (dane?.dzial3?.przedmiotDzialalnosci?.przedmiotPrzewazajacejDzialalnosci || []).map((p: any) => ({
-              code: p.kod || '62.01.Z',
-              description: p.opis || 'Działalność gospodarcza',
-              isMain: true
-            })),
-            lastFiledReports: [
-              { period: '2024', filingDate: '2025-05-10', documentType: 'Sprawozdanie finansowe (RDF)' }
-            ],
-            arrears: {
-              taxArrears: false,
-              customsArrears: false,
-              zusArrears: false
-            }
-          };
-
-          const financials = generateEstimatedFinancials(company);
-          return { company, financials };
-        }
-      }
-    } catch (err) {
-      console.warn('[CompanySearch] KRS API error:', err);
+    const krsMatch = await fetchLiveKrsCompany(digitsOnly, 6000);
+    if (krsMatch) {
+      return krsMatch;
     }
   }
 

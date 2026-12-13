@@ -40,6 +40,7 @@ import {
 import { CompanyRecord, CompanyFinancials, AiCompanyDiagnostic, CompanyAuditReport } from '../types/company';
 import { 
   fetchCompanyData, 
+  fetchCompanyByQuery,
   fetchCompanyDiagnostic, 
   registerCompanyMonitoring, 
   generateCompanyAuditPdf,
@@ -151,17 +152,30 @@ export function CompanyAnalysis() {
   const nipValidation = validateNip(nipInput);
   const cleanDigits = cleanNip(nipInput);
 
-  // Initial load z poprawnym NIP z parametru lub domyślnym
+  // Initial load z poprawnym NIP, KRS lub zapytaniem z parametru albo domyślnym
   useEffect(() => {
     try {
       const urlParams = new URLSearchParams(window.location.search);
       const nipParam = urlParams.get('nip') || sessionStorage.getItem('pending_nip_search');
+      const krsParam = urlParams.get('krs') || sessionStorage.getItem('pending_krs_search');
+      const queryParam = urlParams.get('q');
+
       if (nipParam) {
         sessionStorage.removeItem('pending_nip_search');
+        sessionStorage.removeItem('pending_krs_search');
         const clean = cleanNip(nipParam);
         if (clean.length === 10) {
           setNipInput(formatNip(clean));
           handleSearch(clean);
+          return;
+        }
+      }
+
+      if (krsParam || queryParam) {
+        sessionStorage.removeItem('pending_krs_search');
+        const targetQuery = (krsParam || queryParam || '').trim();
+        if (targetQuery) {
+          handleQuerySearch(targetQuery);
           return;
         }
       }
@@ -188,6 +202,39 @@ export function CompanyAnalysis() {
       cancelled = true;
     };
   }, [language]);
+
+  const handleQuerySearch = async (rawQuery: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await fetchCompanyByQuery(rawQuery);
+      setCompany(data.company);
+      setFinancials(data.financials);
+      const cleanCompanyNip = cleanNip(data.company.nip);
+      if (cleanCompanyNip.length === 10 && validateNip(cleanCompanyNip).isValid) {
+        setNipInput(formatNip(cleanCompanyNip));
+      } else if (data.company.krs) {
+        setNipInput(data.company.krs);
+      }
+
+      setAnalyzingAi(true);
+      try {
+        const aiDiag = await fetchCompanyDiagnostic(data.company, data.financials, language);
+        setDiagnostic(aiDiag);
+      } catch (aiErr) {
+        console.warn('AI diagnostic failed, using standard rules:', aiErr);
+      } finally {
+        setAnalyzingAi(false);
+      }
+    } catch (err: any) {
+      setError(err.message || tr('Nie udało się pobrać danych firmy. Spróbuj ponownie.', 'Unternehmensdaten konnten nicht abgerufen werden. Bitte versuchen Sie es erneut.'));
+      setCompany(null);
+      setFinancials(null);
+      setDiagnostic(null);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleSearch = async (searchNip?: string) => {
     const rawTarget = searchNip !== undefined ? searchNip : nipInput;

@@ -1,10 +1,70 @@
 import { jsPDF } from 'jspdf';
-import { CompanyRecord, CompanyFinancials, AiCompanyDiagnostic, CompanyAuditReport } from '../types/company';
+import { CompanyRecord, CompanyFinancials, AiCompanyDiagnostic, CompanyAuditReport, CompanySearchSuggestion } from '../types/company';
 import { cleanNip, validateNip, formatNip, isValidNip, NipValidationResult } from '../utils/nipValidator';
 import { getCurrentLanguage, Language } from '../context/LanguageContext';
 
 export { cleanNip, validateNip, formatNip, isValidNip };
-export type { NipValidationResult };
+export type { NipValidationResult, CompanySearchSuggestion };
+
+export async function fetchCompanySuggestions(
+  query: string,
+  signal?: AbortSignal,
+  limit = 5
+): Promise<CompanySearchSuggestion[]> {
+  const trimmed = query.trim();
+  if (trimmed.length < 2) return [];
+
+  try {
+    const response = await fetch(
+      `/api/company/suggest?q=${encodeURIComponent(trimmed)}&limit=${encodeURIComponent(String(limit))}`,
+      { signal }
+    );
+    if (!response.ok) return [];
+    const data = await response.json();
+    return Array.isArray(data?.suggestions) ? data.suggestions : [];
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      throw err;
+    }
+    return [];
+  }
+}
+
+export async function fetchCompanyByQuery(
+  query: string
+): Promise<{ company: CompanyRecord; financials: CompanyFinancials }> {
+  const trimmed = query.trim();
+  const isDe = getCurrentLanguage() === 'de';
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+  try {
+    const response = await fetch(`/api/company/search?q=${encodeURIComponent(trimmed)}`, {
+      signal: controller.signal
+    });
+    clearTimeout(timeoutId);
+
+    if (!response.ok) {
+      if (response.status === 404) {
+        throw new Error(isDe ? 'Kein Unternehmen im KRS/MF-Register gefunden.' : 'Nie znaleźliśmy firmy o podanych danych w bazie KRS/MF.');
+      }
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(
+        errorData.error ||
+          (isDe ? 'Unternehmensdaten konnten nicht abgerufen werden.' : 'Nie udało się pobrać danych firmy.')
+      );
+    }
+
+    return await response.json();
+  } catch (err: any) {
+    clearTimeout(timeoutId);
+    if (err?.name === 'AbortError') {
+      throw new Error(isDe ? 'Zeitüberschreitung beim Abrufen der Daten.' : 'Pobieranie danych trwa zbyt długo. Spróbuj ponownie.');
+    }
+    throw err;
+  }
+}
 
 export async function fetchCompanyData(query: string): Promise<{ company: CompanyRecord; financials: CompanyFinancials }> {
   // Backend ZAWSZE otrzymuje czyste 10 cyfr bez separatorów (spacji, myślników)
