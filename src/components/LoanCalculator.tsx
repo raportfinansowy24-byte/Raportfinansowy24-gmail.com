@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { M2MOffer } from '../services/m2m.service';
 import { Zap, Gift, Briefcase, ShieldPlus, CreditCard, Shield, X, HelpCircle, Home, Car, Coins, Banknote, Wallet, Landmark, Clock, Calendar, Coffee, ThumbsUp, Minus, ThumbsDown, ArrowLeft, ArrowRight, PiggyBank, XCircle, Building2, ChevronDown, ChevronUp, TrendingUp, Download, Bookmark, ArrowLeftRight, FileText, ShieldAlert, CheckCircle2, Percent, SlidersHorizontal } from 'lucide-react';
@@ -532,6 +532,13 @@ export function LoanCalculator() {
       const raw = localStorage.getItem('rf24_loan_calc_state');
       if (raw) {
         const parsed = JSON.parse(raw);
+        const hasRealChange = Boolean(
+          parsed.userModified === true ||
+          parsed.step > 0 ||
+          parsed.quizStep > 0 ||
+          (parsed.sliderAmount && parsed.sliderAmount !== 25000) ||
+          (parsed.sliderMonths && parsed.sliderMonths !== 36)
+        );
         return {
           step: typeof parsed.step === 'number' ? parsed.step : 0,
           quizStep: typeof parsed.quizStep === 'number' ? parsed.quizStep : 0,
@@ -540,7 +547,8 @@ export function LoanCalculator() {
           sliderRate: typeof parsed.sliderRate === 'number' ? parsed.sliderRate : 9.8,
           selectedCurrency: (parsed.selectedCurrency as CurrencyCode) || 'PLN',
           costBreakdownView: (parsed.costBreakdownView as 'monthly' | 'yearly' | 'total') || 'monthly',
-          isRestored: Boolean(parsed.step > 0 || (parsed.sliderAmount && parsed.sliderAmount !== 25000))
+          updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0,
+          isRestored: hasRealChange
         };
       }
     } catch {}
@@ -598,8 +606,14 @@ export function LoanCalculator() {
     setSliderRate(9.8);
     setSelectedCurrency('PLN');
     setShowRestoredNotice(false);
+    setHasReturningAttempt(false);
+    setHadPreviousErrors(false);
+    setLastAttemptTime('');
+    setLastAttemptProgress(0);
     try {
       localStorage.removeItem('rf24_loan_calc_state');
+      localStorage.removeItem('rf24_last_attempt_state');
+      localStorage.removeItem('rf24_loan_had_errors');
       localStorage.removeItem('quizData');
     } catch {}
   };
@@ -647,36 +661,73 @@ export function LoanCalculator() {
   const [comparedOffers, setComparedOffers] = useState<M2MOffer[]>([]);
   const [savedSimulation, setSavedSimulation] = useState<any>(() => loadFromLocalStorage('savedSimulation') || null);
 
-  // Stan ostatniej próby i walidacji poprawionych błędów
-  const [hadPreviousErrors, setHadPreviousErrors] = useState<boolean>(() => {
+  // Stan ostatniej próby — pokazywany WYŁĄCZNIE dla powracających klientów z realną wcześniejszą próbą
+  const initialRealAttempt = useMemo(() => {
     try {
-      const saved = localStorage.getItem('rf24_loan_had_errors');
-      return saved !== null ? saved === 'true' : true;
-    } catch {
-      return true;
+      const saved = localStorage.getItem('rf24_last_attempt_state');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (
+          parsed?.isRealAttempt === true &&
+          typeof parsed.time === 'string' &&
+          parsed.time.length > 0 &&
+          typeof parsed.lastUpdated === 'number' &&
+          parsed.lastUpdated > 0
+        ) {
+          return {
+            hasAttempt: true,
+            time: parsed.time as string,
+            progress: typeof parsed.progressPercent === 'number' ? parsed.progressPercent : 0,
+            hadErrors: parsed.hasErrors === true
+          };
+        }
+      }
+    } catch {}
+
+    const hasSavedErrors = (() => {
+      try {
+        return localStorage.getItem('rf24_loan_had_errors') === 'true';
+      } catch {
+        return false;
+      }
+    })();
+
+    const hasSavedSim = Boolean(loadFromLocalStorage('savedSimulation'));
+
+    if (hasSavedErrors || savedCalcState?.isRestored || hasSavedSim) {
+      const fallbackTimestamp = savedCalcState?.updatedAt
+        ? new Date(savedCalcState.updatedAt).toLocaleTimeString(locale)
+        : '';
+      return {
+        hasAttempt: true,
+        time: fallbackTimestamp,
+        progress: savedCalcState?.step && savedCalcState.step >= 3 ? 100 : savedCalcState?.quizStep ? Math.min(90, 20 + savedCalcState.quizStep * 15) : 35,
+        hadErrors: hasSavedErrors
+      };
     }
-  });
 
-  const [lastAttemptTime, setLastAttemptTime] = useState<string>(() => {
-    try {
-      const saved = localStorage.getItem('rf24_last_attempt_state');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.time) return parsed.time;
-      }
-    } catch {}
-    return '12:03:36';
-  });
+    return {
+      hasAttempt: false,
+      time: '',
+      progress: 0,
+      hadErrors: false
+    };
+  }, []); // celowo oceniane tylko raz przy wejściu klienta (powracający vs nowy)
 
-  const [lastAttemptProgress, setLastAttemptProgress] = useState<number>(() => {
-    try {
-      const saved = localStorage.getItem('rf24_last_attempt_state');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (typeof parsed.progressPercent === 'number') return parsed.progressPercent;
-      }
-    } catch {}
-    return 12;
+  const [hasReturningAttempt, setHasReturningAttempt] = useState<boolean>(initialRealAttempt.hasAttempt);
+  const [hadPreviousErrors, setHadPreviousErrors] = useState<boolean>(initialRealAttempt.hadErrors);
+  const [lastAttemptTime, setLastAttemptTime] = useState<string>(initialRealAttempt.time);
+  const [lastAttemptProgress, setLastAttemptProgress] = useState<number>(initialRealAttempt.progress);
+
+  const hasMountedCalcRef = useRef(false);
+  const initialSnapshotRef = useRef({
+    step,
+    quizStep,
+    sliderAmount,
+    sliderMonths,
+    sliderRate,
+    selectedCurrency,
+    costBreakdownView
   });
 
   // Dynamiczne sprawdzanie czy parametry mają błędy
@@ -710,6 +761,7 @@ export function LoanCalculator() {
         progressPercent: 100,
         hasErrors: false,
         errorsFixed: true,
+        isRealAttempt: true,
         lastUpdated: Date.now()
       }));
     } catch {}
@@ -889,8 +941,31 @@ export function LoanCalculator() {
     }
   }, [step, downsellData]);
 
-  // Automatyczny zapis kalkulatora i rejestracja ostatniego okna dla powracającego klienta
+  // Zapis realnej próby kalkulatora dopiero po faktycznej interakcji klienta (nie zapisujemy domyślnych wartości na starcie)
   useEffect(() => {
+    if (!hasMountedCalcRef.current) {
+      hasMountedCalcRef.current = true;
+      return;
+    }
+
+    const init = initialSnapshotRef.current;
+    const userModified =
+      step !== init.step ||
+      quizStep !== init.quizStep ||
+      sliderAmount !== init.sliderAmount ||
+      sliderMonths !== init.sliderMonths ||
+      sliderRate !== init.sliderRate ||
+      selectedCurrency !== init.selectedCurrency ||
+      costBreakdownView !== init.costBreakdownView;
+
+    if (!userModified && !hasReturningAttempt) {
+      return;
+    }
+
+    const now = Date.now();
+    const nowTime = new Date(now).toLocaleTimeString(locale);
+    const computedProgress = step >= 3 ? 100 : quizStep > 0 ? Math.min(90, 20 + quizStep * 15) : 35;
+
     try {
       localStorage.setItem('rf24_loan_calc_state', JSON.stringify({
         step,
@@ -900,17 +975,36 @@ export function LoanCalculator() {
         sliderRate,
         selectedCurrency,
         costBreakdownView,
-        updatedAt: Date.now()
+        userModified: true,
+        updatedAt: now
       }));
+
+      if (userModified) {
+        if (hasLoanErrors) {
+          localStorage.setItem('rf24_loan_had_errors', 'true');
+          setHadPreviousErrors(true);
+        }
+        localStorage.setItem('rf24_last_attempt_state', JSON.stringify({
+          time: nowTime,
+          progressPercent: computedProgress,
+          hasErrors: hasLoanErrors,
+          errorsFixed: hadPreviousErrors && !hasLoanErrors,
+          isRealAttempt: true,
+          lastUpdated: now
+        }));
+        setLastAttemptTime(nowTime);
+        setLastAttemptProgress(computedProgress);
+      }
+
       recordCalculationVisit({
         route: '/loan',
         title: tr('Kalkulator Kredytu Gotówkowego', 'Ratenkredit-Rechner'),
         badge: tr('Kredyt', 'Kredit'),
         summary: `${sliderAmount.toLocaleString(locale)} ${selectedCurrency} • ${sliderMonths} ${tr('mies.', 'Mon.')} • ${tr('stopa', 'Zins')} ${sliderRate}%`,
-        updatedAt: Date.now()
+        updatedAt: now
       });
     } catch {}
-  }, [step, quizStep, sliderAmount, sliderMonths, sliderRate, selectedCurrency, costBreakdownView, tr, locale]);
+  }, [step, quizStep, sliderAmount, sliderMonths, sliderRate, selectedCurrency, costBreakdownView, hasLoanErrors, hadPreviousErrors, hasReturningAttempt, tr, locale]);
 
   // Jeśli powracający klient wchodzi na step === 3 (wyniki) a oferty jeszcze nie zostały pobrane w tej sesji
   useEffect(() => {
@@ -1026,15 +1120,29 @@ export function LoanCalculator() {
   };
 
   const saveSimulation = () => {
+    const now = Date.now();
+    const nowTime = new Date(now).toLocaleTimeString(locale);
     const simulationData = {
       quizData,
       bestOffer,
       allOffers,
       aiOffer,
-      date: new Date().toISOString()
+      date: new Date(now).toISOString()
     };
     setSavedSimulation(simulationData);
     saveToLocalStorage('savedSimulation', simulationData);
+    try {
+      localStorage.setItem('rf24_last_attempt_state', JSON.stringify({
+        time: nowTime,
+        progressPercent: 100,
+        hasErrors: false,
+        errorsFixed: false,
+        isRealAttempt: true,
+        lastUpdated: now
+      }));
+      setLastAttemptTime(nowTime);
+      setLastAttemptProgress(100);
+    } catch {}
   };
 
   const fetchAnswer = async (question: string) => {
@@ -1385,17 +1493,19 @@ export function LoanCalculator() {
 
             {/* Right: LastAttemptBar with Copy, Trash, Retry (active when errors fixed), Clock, % and Progress bar */}
             <div className="flex flex-col sm:items-end gap-3 shrink-0">
-              <LastAttemptBar
-                initialTime={lastAttemptTime}
-                initialProgress={lastAttemptProgress}
-                hasErrors={hasLoanErrors}
-                errorsFixed={isLoanErrorFixed}
-                errorMessages={loanErrors}
-                onRetryAttempt={handleRetryAttempt}
-                onClearAttempt={handleResetLoanDefaults}
-                onCopyAttempt={() => {}}
-                className="w-full sm:w-auto"
-              />
+              {hasReturningAttempt && (
+                <LastAttemptBar
+                  initialTime={lastAttemptTime}
+                  initialProgress={lastAttemptProgress}
+                  hasErrors={hasLoanErrors}
+                  errorsFixed={isLoanErrorFixed}
+                  errorMessages={loanErrors}
+                  onRetryAttempt={handleRetryAttempt}
+                  onClearAttempt={handleResetLoanDefaults}
+                  onCopyAttempt={() => {}}
+                  className="w-full sm:w-auto"
+                />
+              )}
 
               {/* Chart Mode Switcher: Balance vs Monthly Payment */}
               <div className="flex items-center gap-1 bg-black/50 p-1 rounded-xl border border-white/[0.08] shrink-0 self-end">
@@ -2322,33 +2432,35 @@ export function LoanCalculator() {
             <ArrowRight size={16} className="text-[#DC143C] group-hover:translate-x-1 transition-transform shrink-0 ml-2" />
           </div>
 
-          {/* Ostatnia próba ze zrzutu ekranu z przyciskiem ponawiania po poprawieniu błędów */}
-          <div className="w-full max-w-lg mx-auto mb-4 p-3 sm:p-4 rounded-2xl bg-[#0f0f14] border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
-            <div className="text-left text-xs">
-              <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400 block mb-0.5">
-                {tr('Status ostatniej próby', 'Status des letzten Versuchs')}
-              </span>
-              <span className="text-white font-semibold text-xs">
-                {isLoanErrorFixed ? (
-                  <span className="text-emerald-400 font-bold">{tr('✓ Błędy poprawione — ponów próbę', '✓ Fehler behoben — erneut versuchen')}</span>
-                ) : hasLoanErrors ? (
-                  <span className="text-amber-400 font-medium">{tr('Wykryto błędy w danych', 'Datenfehler erkannt')}</span>
-                ) : (
-                  <span className="text-zinc-300">{tr('Poprzednia próba obliczenia', 'Vorheriger Berechnungsversuch')}</span>
-                )}
-              </span>
+          {/* Ostatnia próba — widoczna wyłącznie dla powracających klientów ponawiających obliczenie */}
+          {hasReturningAttempt && (
+            <div className="w-full max-w-lg mx-auto mb-4 p-3 sm:p-4 rounded-2xl bg-[#0f0f14] border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
+              <div className="text-left text-xs">
+                <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400 block mb-0.5">
+                  {tr('Status ostatniej próby', 'Status des letzten Versuchs')}
+                </span>
+                <span className="text-white font-semibold text-xs">
+                  {isLoanErrorFixed ? (
+                    <span className="text-emerald-400 font-bold">{tr('✓ Błędy poprawione — ponów próbę', '✓ Fehler behoben — erneut versuchen')}</span>
+                  ) : hasLoanErrors ? (
+                    <span className="text-amber-400 font-medium">{tr('Wykryto błędy w danych', 'Datenfehler erkannt')}</span>
+                  ) : (
+                    <span className="text-zinc-300">{tr('Poprzednia próba obliczenia', 'Vorheriger Berechnungsversuch')}</span>
+                  )}
+                </span>
+              </div>
+              <LastAttemptBar
+                initialTime={lastAttemptTime}
+                initialProgress={lastAttemptProgress}
+                hasErrors={hasLoanErrors}
+                errorsFixed={isLoanErrorFixed}
+                errorMessages={loanErrors}
+                onRetryAttempt={handleRetryAttempt}
+                onClearAttempt={handleResetLoanDefaults}
+                onCopyAttempt={() => {}}
+              />
             </div>
-            <LastAttemptBar
-              initialTime={lastAttemptTime}
-              initialProgress={lastAttemptProgress}
-              hasErrors={hasLoanErrors}
-              errorsFixed={isLoanErrorFixed}
-              errorMessages={loanErrors}
-              onRetryAttempt={handleRetryAttempt}
-              onClearAttempt={handleResetLoanDefaults}
-              onCopyAttempt={() => {}}
-            />
-          </div>
+          )}
 
           <div className="flex items-center justify-between mb-4 sm:mb-6">
             {quizStep > 0 ? (

@@ -28,9 +28,9 @@ interface LastAttemptBarProps {
 const STORAGE_KEY = 'rf24_last_attempt_state';
 
 export const LastAttemptBar: React.FC<LastAttemptBarProps> = ({
-  initialTime = '12:03:36',
-  initialProgress = 12,
-  hasErrors = true,
+  initialTime = '',
+  initialProgress = 0,
+  hasErrors = false,
   errorsFixed = false,
   errorMessages = [],
   onRetryAttempt,
@@ -40,48 +40,46 @@ export const LastAttemptBar: React.FC<LastAttemptBarProps> = ({
   showErrorDetails = true,
 }) => {
   const { tr, locale } = useLanguage();
-  // Stan próby ładowany z pamięci lub przekazanych wartości
+  // Stan próby ładowany wyłącznie z rzeczywistej zapisanej próby lub przekazanych wartości
   const [attemptTime, setAttemptTime] = useState<string>(() => {
+    if (initialTime) return initialTime;
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (parsed.time) return parsed.time;
+        if (parsed?.isRealAttempt === true && parsed.time) return parsed.time;
       }
     } catch {}
-    return initialTime;
+    return '';
   });
 
   const [progress, setProgress] = useState<number>(() => {
+    if (initialProgress > 0) return initialProgress;
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (typeof parsed.progressPercent === 'number') return parsed.progressPercent;
+        if (parsed?.isRealAttempt === true && typeof parsed.progressPercent === 'number') {
+          return parsed.progressPercent;
+        }
       }
     } catch {}
-    return initialProgress;
+    return 0;
   });
+
+  useEffect(() => {
+    if (initialTime) setAttemptTime(initialTime);
+  }, [initialTime]);
+
+  useEffect(() => {
+    if (typeof initialProgress === 'number' && initialProgress > 0) {
+      setProgress(initialProgress);
+    }
+  }, [initialProgress]);
 
   const [copied, setCopied] = useState(false);
   const [retryToast, setRetryToast] = useState<string | null>(null);
   const [isRetrying, setIsRetrying] = useState(false);
-
-  // Synchronizacja zapisu do localStorage
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          time: attemptTime,
-          progressPercent: progress,
-          hasErrors,
-          errorsFixed,
-          lastUpdated: Date.now(),
-        })
-      );
-    } catch {}
-  }, [attemptTime, progress, hasErrors, errorsFixed]);
 
   // Obsługa kopiowania próby
   const handleCopy = async () => {
@@ -108,7 +106,7 @@ export const LastAttemptBar: React.FC<LastAttemptBarProps> = ({
   const handleTrash = () => {
     try {
       localStorage.removeItem(STORAGE_KEY);
-      setAttemptTime(new Date().toLocaleTimeString(locale));
+      setAttemptTime('');
       setProgress(0);
       setRetryToast(tr('Wyczyszczono ostatnią próbę.', 'Letzter Versuch gelöscht.'));
       setTimeout(() => setRetryToast(null), 3000);

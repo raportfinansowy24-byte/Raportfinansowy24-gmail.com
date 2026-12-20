@@ -350,13 +350,7 @@ export function SavingsGoal() {
       </div>
 
       <div className="text-center pt-1 pb-1 w-full flex-shrink-0">
-        <div className="flex justify-center mb-1.5">
-          <div className="w-6 h-6 rounded-full bg-white/5 border border-white/10 flex items-center justify-center backdrop-blur-sm">
-            <span className="text-white/80 font-bold text-[9px] tracking-widest">FF</span>
-          </div>
-        </div>
         <h1 className="flex flex-col gap-1.5 mb-3 tracking-tight">
-          <span className="text-2xl sm:text-3xl font-light text-white/90 uppercase tracking-[0.15em] leading-none">FINANCIAL FREEDOM</span>
           <span className="text-xs sm:text-sm font-medium text-[#DC143C] tracking-widest uppercase leading-none">
             {tr('Zbuduj swój kapitał', 'Bauen Sie Ihr Kapital auf')}
           </span>
