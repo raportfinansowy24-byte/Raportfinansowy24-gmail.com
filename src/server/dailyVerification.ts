@@ -95,9 +95,10 @@ function saveVerificationCache(): void {
 loadVerificationCache();
 
 async function probeOfferUrlStatus(
-  targetUrl: string
+  targetUrl: string,
+  extraAllowedHosts: readonly string[] = []
 ): Promise<{ active: boolean; httpStatus: number; error?: string }> {
-  if (!isAllowedPartnerUrl(targetUrl)) {
+  if (!isAllowedPartnerUrl(targetUrl, extraAllowedHosts)) {
     return { active: false, httpStatus: 0, error: 'disallowed_host' };
   }
   try {
@@ -140,7 +141,8 @@ export async function getDailyOfferStatus(offerId?: string) {
     } else {
       const matched = snapshot.offers.find((o) => o.id === cleanId) || (await routeOffer(cleanId));
       if (matched?.url) {
-        const probe = await probeOfferUrlStatus(matched.url);
+        const extraHosts = matched.sourceType === 'independent_direct' ? ['revolut.com'] : [];
+        const probe = await probeOfferUrlStatus(matched.url, extraHosts);
         entry = {
           offerId: cleanId,
           campaignActive: probe.active,

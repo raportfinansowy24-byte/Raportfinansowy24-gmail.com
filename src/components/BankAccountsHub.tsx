@@ -81,6 +81,7 @@ export const BankAccountsHub: React.FC = () => {
   const [estimatedMonthlySpend, setEstimatedMonthlySpend] = useState<number>(savedKonta.spend);
   const [selectedModalOffer, setSelectedModalOffer] = useState<Offer | null>(null);
   const [catalogOffers, setCatalogOffers] = useState<Offer[]>([]);
+  const [independentOffers, setIndependentOffers] = useState<Offer[]>([]);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [isCatalogStale, setIsCatalogStale] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -136,6 +137,13 @@ export const BankAccountsHub: React.FC = () => {
           }
         }
         setCatalogOffers(Array.from(merged.values()));
+        const indepMerged = new Map<string, Offer>();
+        for (const o of [...(personalRes.independentOffers || []), ...(savingsRes.independentOffers || [])]) {
+          if (!indepMerged.has(o.id)) {
+            indepMerged.set(o.id, o);
+          }
+        }
+        setIndependentOffers(Array.from(indepMerged.values()));
         setLastSyncedAt(personalRes.lastSyncedAt || savingsRes.lastSyncedAt);
         setIsCatalogStale(personalRes.isStale || savingsRes.isStale);
         if (personalRes.syncStatus === 'error' && savingsRes.syncStatus === 'error' && merged.size === 0) {
@@ -466,6 +474,87 @@ export const BankAccountsHub: React.FC = () => {
               </div>
             </div>
           ))}
+        </section>
+      )}
+
+      {/* Oferty niezależne właściciela — WYDZIELONE od pasażu Tomasz Money */}
+      {independentOffers.length > 0 && (
+        <section className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-white/[0.08] pb-3">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-widest text-[#22D3EE]">
+                {tr('Niezależne źródło (poza pasażem Tomasz Money)', 'Unabhängige Quelle (außerhalb Tomasz Money)')}
+              </p>
+              <h2 className="font-display text-xl font-bold text-white mt-0.5">
+                {tr('Polecany link bezpośredni właściciela', 'Direkter Empfehlungslink des Inhabers')}
+              </h2>
+            </div>
+            <span className="text-[11px] text-[#94A8CC]">
+              {tr('Wydzielone z głównego katalogu', 'Vom Hauptkatalog getrennt')}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+            {independentOffers.map((offer) => (
+              <div
+                key={offer.id}
+                className="rf-panel p-5 sm:p-6 flex flex-col justify-between gap-4 border border-[#22D3EE]/30"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#22D3EE]">
+                        {tr('Link polecający', 'Empfehlungslink')}
+                      </span>
+                      <h3 className="font-display text-lg font-bold text-white mt-0.5">
+                        {offer.name}
+                      </h3>
+                    </div>
+                    <span className="text-[10px] font-semibold px-2 py-1 rounded-md bg-white/[0.07] text-[#C7D4EE] border border-white/[0.12] shrink-0">
+                      {tr('Niezależne źródło', 'Eigene Quelle')}
+                    </span>
+                  </div>
+
+                  {offer.description && (
+                    <p className="text-xs text-[#C7D4EE] leading-relaxed">
+                      {offer.description}
+                    </p>
+                  )}
+
+                  <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06] flex items-start gap-2 text-[11px] text-[#A8B8D8]">
+                    <Info size={13} className="text-[#22D3EE] shrink-0 mt-0.5" />
+                    <span>
+                      {tr(
+                        'Prywatny link polecający właściciela — nie jest elementem katalogu Tomasz Money. Przed rejestracją sprawdź aktualne opłaty i warunki bezpośrednio u dostawcy.',
+                        'Privater Empfehlungslink des Inhabers – nicht Teil des Tomasz-Money-Katalogs. Bitte prüfen Sie Gebühren und Bedingungen direkt beim Anbieter.'
+                      )}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="pt-4 border-t border-white/[0.07] flex items-center justify-between gap-3">
+                  <span className="text-[11px] text-[#94A8CC] truncate">
+                    {offer.sourceLabel}
+                  </span>
+                  <a
+                    href={`/api/go?offerId=${encodeURIComponent(offer.id)}&source=accounts_independent`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() =>
+                      trackFunnelEvent('partner_click', {
+                        offerId: offer.id,
+                        category: 'independent_direct',
+                      })
+                    }
+                    className="min-h-[40px] px-4 py-2 rounded-xl bg-[#22D3EE]/15 hover:bg-[#22D3EE] text-[#22D3EE] hover:text-[#04130A] border border-[#22D3EE]/35 font-bold text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                  >
+                    <span>{tr('Przejdź do Revolut', 'Zu Revolut wechseln')}</span>
+                    <ArrowRight size={13} />
+                  </a>
+                </div>
+              </div>
+            ))}
+          </div>
         </section>
       )}
 

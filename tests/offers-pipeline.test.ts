@@ -332,7 +332,7 @@ describe("katalog, snapshot, świeżość i brak ofert zastępczych", () => {
     assert.deepEqual(matched, []);
   });
 
-  it("zwraca undefined z routeOffer dla nieznanych lub usuniętych statycznych ID", async () => {
+  it("zwraca undefined z routeOffer dla usuniętego Stop Komornik i rozdziela prywatny link Revolut jako independent_direct", async () => {
     const service = createOfferCatalogService({
       persistToDisk: false,
       fetcher: async () => ({
@@ -351,7 +351,19 @@ describe("katalog, snapshot, świeżość i brak ofert zastępczych", () => {
     });
     assert.equal(await service.routeOffer("direct-stop-komornik"), undefined);
     assert.equal(await service.routeOffer("downsell-stop-komornik"), undefined);
-    assert.equal(await service.routeOffer("revolut-standard"), undefined);
+
+    // Pasaż Tomasz Money nie przyjmuje revolut.com ani nie zawiera Revolut w snapshot
+    assert.equal(isAllowedPartnerUrl("https://revolut.com/referral/?referral-code=test"), false);
+    assert.equal(service.getCatalogSnapshot().offers.length, 0);
+
+    // Ale routeOffer rozwiązuje prywatny link właściciela jako osobne źródło independent_direct
+    const revolut = await service.routeOffer("revolut-direct-owner");
+    assert.ok(revolut);
+    assert.equal(revolut.sourceType, "independent_direct");
+    assert.equal(
+      revolut.url,
+      "https://revolut.com/referral/?referral-code=tomasz52u!APR1-26-AR&geo-redirect"
+    );
   });
 });
 

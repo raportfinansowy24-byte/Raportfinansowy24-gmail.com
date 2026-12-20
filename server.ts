@@ -5,6 +5,7 @@ import path from "path";
 import fs from "node:fs/promises";
 import {
   getCatalogSnapshot,
+  getIndependentOffers,
   getLiveOffers,
   getOffersForProfile,
   isAllowedPartnerUrl,
@@ -203,8 +204,13 @@ async function startServer() {
         stats: snapshot.stats,
         offers: filtered.map((offer) => ({
           ...offer,
+          sourceType: "tomasz_money_pasaz",
           goUrl: `/api/go?offerId=${encodeURIComponent(offer.id)}&source=catalog`
-        }))
+        })),
+        independentOffers: getIndependentOffers(requestedCategory).map((offer) => ({
+          ...offer,
+          goUrl: `/api/go?offerId=${encodeURIComponent(offer.id)}&source=independent`
+        })),
       });
     } catch (error) {
       console.error("[API /api/offers/catalog] Błąd pobierania katalogu ofert:", error);
@@ -331,7 +337,12 @@ async function startServer() {
         .map((s) => s.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "").toLowerCase())
         .filter(Boolean);
 
-      if (!isAllowedPartnerUrl(offer.url, envAllowedHosts)) {
+      const allowedExtraHosts =
+        offer.sourceType === "independent_direct"
+          ? ["revolut.com", ...envAllowedHosts]
+          : envAllowedHosts;
+
+      if (!isAllowedPartnerUrl(offer.url, allowedExtraHosts)) {
         console.warn(`[Affiliate] Zabronione przekierowanie do hosta: ${redirectUrl.hostname}`);
         res.status(403).json({ error: "Docelowy host przekierowania nie jest dozwolony" });
         return;

@@ -14,12 +14,15 @@ import {
   type ScrapeStats,
   type ScrapedOffer,
 } from "./scraper.js";
+import { findIndependentOffer, getIndependentOffers } from "./independentOffers.js";
 
 export {
   OFFER_CATEGORIES,
   OFFER_STALE_THRESHOLD_MS,
   classifyOfferFreshness,
   isAllowedPartnerUrl,
+  getIndependentOffers,
+  findIndependentOffer,
 };
 
 export interface Offer {
@@ -35,6 +38,7 @@ export interface Offer {
   comment?: string;
   sourceUrl?: string;
   sourceLabel?: string;
+  sourceType?: "tomasz_money_pasaz" | "independent_direct";
   verificationStatus?: "verified" | "needs_refresh";
   freshnessStatus?: OfferFreshnessStatus;
   lastCheckedDate?: string;
@@ -501,7 +505,11 @@ export function createOfferCatalogService(deps: CatalogServiceDeps = {}) {
     if (!offerId || typeof offerId !== "string" || !offerId.trim()) return undefined;
     const cleanId = offerId.trim();
     const allOffers = await getLiveOffers();
-    return allOffers.find((o) => o.id === cleanId);
+    const fromCatalog = allOffers.find((o) => o.id === cleanId);
+    if (fromCatalog) {
+      return { ...fromCatalog, sourceType: "tomasz_money_pasaz" };
+    }
+    return findIndependentOffer(cleanId);
   }
 
   function startScheduler(intervalMs?: number): void {

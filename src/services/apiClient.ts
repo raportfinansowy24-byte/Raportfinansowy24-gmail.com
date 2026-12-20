@@ -12,6 +12,7 @@ export interface Offer {
   comment?: string;
   sourceUrl?: string;
   sourceLabel?: string;
+  sourceType?: 'tomasz_money_pasaz' | 'independent_direct';
   verificationStatus?: 'verified' | 'needs_refresh';
   freshnessStatus?: 'fresh' | 'stale' | 'unknown';
   lastCheckedDate?: string;
@@ -38,6 +39,7 @@ export interface CatalogResponse {
   isStale: boolean;
   staleThresholdHours: number;
   offers: Offer[];
+  independentOffers?: Offer[];
 }
 
 const cache = new Map<string, { timestamp: number; data: Offer[] }>();
