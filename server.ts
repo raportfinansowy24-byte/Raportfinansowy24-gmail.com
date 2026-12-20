@@ -3,8 +3,23 @@ import cors from "cors";
 import rateLimit from "express-rate-limit";
 import path from "path";
 import fs from "node:fs/promises";
-import { getLiveOffers, getOffersForProfile, OFFER_CATEGORIES, routeOffer } from "./src/server/router.js";
-import { trackClick, trackConversion } from "./src/server/tracker.js";
+import {
+  getCatalogSnapshot,
+  getLiveOffers,
+  getOffersForProfile,
+  isAllowedPartnerUrl,
+  isOfferSyncRunning,
+  OFFER_CATEGORIES,
+  routeOffer,
+  startOfferSyncScheduler,
+  syncOffersCatalog,
+} from "./src/server/router.js";
+import {
+  getAffiliateMetricsSummary,
+  trackClick,
+  trackConversion,
+  verifySecretTimingSafe,
+} from "./src/server/tracker.js";
 import { searchAndFetchCompany, suggestCompaniesFromKrs, runGeminiCompanyDiagnostic, CURATED_COMPANIES } from "./src/server/companyService.js";
 import { referralManager } from "./src/server/referralManager.js";
 import { leadManager } from "./src/server/leadManager.js";
@@ -70,7 +85,23 @@ async function startServer() {
   app.use("/api/postback", apiLimiter);
   app.use("/api/offers/catalog", apiLimiter);
   app.use("/api/offers/daily-status", apiLimiter);
+  app.use("/api/offers/sync", strictLimiter);
+  app.use("/api/offers/sync-status", apiLimiter);
   app.use("/api/export", apiLimiter);
+
+  const checkAdminToken = (req: express.Request): { ok: true } | { ok: false; status: number; error: string } => {
+    const adminToken = (process.env.ADMIN_SYNC_TOKEN || "").trim();
+    if (!adminToken) {
+      return { ok: false, status: 503, error: "Brak skonfigurowanego tokena administracyjnego (ADMIN_SYNC_TOKEN)." };
+    }
+    const headerToken = ((req.headers["x-admin-token"] as string) || "").trim();
+    const bearerToken = ((req.headers.authorization as string) || "").replace(/^Bearer\s+/i, "").trim();
+    const provided = headerToken || bearerToken;
+    if (!verifySecretTimingSafe(provided, adminToken)) {
+      return { ok: false, status: 401, error: "Nieprawidłowy token autoryzacyjny." };
+    }
+    return { ok: true };
+  };
 
   // Rozwiązuje landing page dla generatorów Shorts; endpoint jest bezstanowy i nie przekierowuje.
   app.get("/api/content/resolve", (req, res) => {
@@ -119,24 +150,15 @@ async function startServer() {
   app.get("/api/sync/status", handleGetSyncStatus);
   app.post("/api/sync/manual-pr", handleManualPrRegistration);
 
-  // 1. Endpoint dla Frontendu: Zwraca dopasowane oferty na podstawie quizu
+  // 1. Endpoint dla Frontendu: Zwraca wyłącznie dopasowane, aktywne oferty z jednego katalogu
   app.post("/api/offers", async (req, res) => {
     try {
-      const userProfile = req.body;
+      const userProfile = req.body || {};
       const offers = await getOffersForProfile(userProfile);
 
-      // Sprawdzamy czy mamy oferty (zastępcze dla wskaźnika akceptacji - zawsze zwracamy tablicę)
       if (offers.length === 0) {
-        res.json([
-          {
-            id: "downsell-stop-komornik",
-            url: "https://tmlead.pl/redirect/388900_1090",
-            status: "downsell",
-            name: "Stop Komornik",
-            category: "POMOC PRAWNA",
-            features: ["Wstrzymanie egzekucji", "Czyszczenie BIK", "Ochrona majątku"],
-          },
-        ]);
+        console.log("[API] Brak dopasowanych ofert dla profilu:", userProfile.goal, userProfile.score);
+        res.json([]);
         return;
       }
 
@@ -148,29 +170,20 @@ async function startServer() {
     }
   });
 
-  // 1b. Endpoint katalogowy dla aplikacji Shorts Media Warehouse (wszystkie 15 kategorii / 105+ ofert)
+  // 1b. Endpoint katalogowy: jedno źródło ofert + rzeczywisty status świeżości i czas ostatniej udanej synchronizacji
   app.get("/api/offers/catalog", async (req, res) => {
     try {
-      const configuredCatalogKey = (process.env.CATALOG_API_KEY || "").trim();
-      if (configuredCatalogKey) {
-        const headerKey = (req.headers["x-catalog-key"] as string) || "";
-        const bearer = ((req.headers.authorization as string) || "").replace(/^Bearer\s+/i, "").trim();
-        if (headerKey !== configuredCatalogKey && bearer !== configuredCatalogKey) {
-          res.status(401).json({ error: "Brak lub nieprawidłowy klucz katalogu (CATALOG_API_KEY)" });
-          return;
-        }
-      }
-
-      const allOffers = await getLiveOffers();
+      await getLiveOffers();
+      const snapshot = getCatalogSnapshot();
       const requestedCategory = typeof req.query.category === "string" ? req.query.category.trim().toLowerCase() : "";
       const limitRaw = typeof req.query.limit === "string" ? Number(req.query.limit) : 0;
 
       let filtered = requestedCategory && requestedCategory !== "all"
-        ? allOffers.filter((offer) =>
+        ? snapshot.offers.filter((offer) =>
             offer.category === requestedCategory ||
             (offer.categories && offer.categories.includes(requestedCategory))
           )
-        : allOffers;
+        : snapshot.offers;
 
       if (Number.isFinite(limitRaw) && limitRaw > 0) {
         filtered = filtered.slice(0, Math.min(limitRaw, 500));
@@ -180,16 +193,69 @@ async function startServer() {
         total: filtered.length,
         categoriesCount: OFFER_CATEGORIES.length,
         categories: OFFER_CATEGORIES,
-        fetchedAt: new Date().toISOString(),
+        lastSyncedAt: snapshot.lastSyncedAt,
+        lastAttemptAt: snapshot.lastAttemptAt,
+        lastError: snapshot.lastError,
+        syncStatus: snapshot.syncStatus,
+        freshnessStatus: snapshot.freshnessStatus,
+        isStale: snapshot.isStale,
+        staleThresholdHours: snapshot.staleThresholdHours,
+        stats: snapshot.stats,
         offers: filtered.map((offer) => ({
           ...offer,
-          goUrl: `/api/go?offerId=${encodeURIComponent(offer.id)}&source=media-warehouse`
+          goUrl: `/api/go?offerId=${encodeURIComponent(offer.id)}&source=catalog`
         }))
       });
     } catch (error) {
       console.error("[API /api/offers/catalog] Błąd pobierania katalogu ofert:", error);
       res.status(500).json({ error: "Nie udało się pobrać katalogu ofert" });
     }
+  });
+
+  // 1b-admin-1. Ręczne odświeżenie katalogu (wyłącznie z backendu z tokenem administracyjnym)
+  app.post("/api/offers/sync", async (req, res) => {
+    const auth = checkAdminToken(req);
+    if (auth.ok === false) {
+      res.status(auth.status).json({ error: auth.error });
+      return;
+    }
+    try {
+      const summary = await syncOffersCatalog();
+      res.status(summary.success ? 200 : 502).json(summary);
+    } catch (error) {
+      console.error("[API /api/offers/sync] Błąd ręcznej synchronizacji:", error);
+      res.status(500).json({ error: "Nie udało się uruchomić synchronizacji katalogu" });
+    }
+  });
+
+  // 1b-admin-2. Rzeczywisty status synchronizacji i metryki afiliacyjne dla administratora
+  app.get("/api/offers/sync-status", (req, res) => {
+    const auth = checkAdminToken(req);
+    if (auth.ok === false) {
+      res.status(auth.status).json({ error: auth.error });
+      return;
+    }
+    const snapshot = getCatalogSnapshot();
+    const staleCatalogOffers = snapshot.offers.filter((o) => o.freshnessStatus !== "fresh").length;
+    const metrics = getAffiliateMetricsSummary({
+      totalCatalogOffers: snapshot.offers.length,
+      staleCatalogOffers,
+    });
+    res.json({
+      syncRunning: isOfferSyncRunning(),
+      syncStatus: snapshot.syncStatus,
+      freshnessStatus: snapshot.freshnessStatus,
+      isStale: snapshot.isStale,
+      lastSyncedAt: snapshot.lastSyncedAt,
+      lastAttemptAt: snapshot.lastAttemptAt,
+      lastError: snapshot.lastError,
+      staleThresholdHours: snapshot.staleThresholdHours,
+      totalOffers: snapshot.offers.length,
+      staleCatalogOffers,
+      stats: snapshot.stats,
+      categoryErrors: snapshot.categoryErrors,
+      metrics,
+    });
   });
 
   // 1b-2. Rzetelny status dzienny oferty (odświeżany co 24h) i realne statystyki kliknięć z trackera
@@ -251,42 +317,28 @@ async function startServer() {
       const sourceTag = buildSourceTag(attribution);
       const rawSource = sourceTag || (typeof req.query.source === "string" && req.query.source.trim() ? req.query.source.trim().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 30) : "raport-finansowy");
 
-      // Zapisujemy unikalne kliknięcie (clickid generowany po stronie serwera jako UUIDv4 - nie może być nadpisany z zewnątrz)
-      const clickid = await trackClick(req, offer, rawSource);
-
-      // Bezpieczne dodawanie parametrów afiliacyjnych:
-      // - epi: unikalny identyfikator kliknięcia (UUIDv4)
-      // - epi2: kontekst / źródło kliknięcia (np. home, loan, mortgage)
-      // - clickid: dodatkowa wsteczna kompatybilność z sieciami
-      const redirectUrl = new URL(offer.url);
-
-      // Zaufane domeny sieci afiliacyjnych i partnerów
-      const defaultTrustedDomains = [
-        "tmlead.pl",
-        "revolut.com",
-        "oferty-kredytowe.pl",
-        "money2money.pl",
-        "m2m.pl",
-        "raport-finansowy24.pl"
-      ];
+      // Walidujemy URL przed zarejestrowaniem kliknięcia i przekierowaniem
+      let redirectUrl: URL;
+      try {
+        redirectUrl = new URL(offer.url);
+      } catch {
+        res.status(502).json({ error: "Nieprawidłowy adres docelowy przypisany do oferty" });
+        return;
+      }
 
       const envAllowedHosts = (process.env.ALLOWED_REDIRECT_HOSTS || "")
         .split(",")
-        .map(s => s.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "").toLowerCase())
+        .map((s) => s.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "").toLowerCase())
         .filter(Boolean);
 
-      const allAllowedHosts = [...defaultTrustedDomains, ...envAllowedHosts];
-
-      const targetHost = redirectUrl.hostname.toLowerCase();
-      const isAllowedHost = allAllowedHosts.some(allowed => 
-        targetHost === allowed || targetHost.endsWith("." + allowed)
-      );
-
-      if (!isAllowedHost) {
+      if (!isAllowedPartnerUrl(offer.url, envAllowedHosts)) {
         console.warn(`[Affiliate] Zabronione przekierowanie do hosta: ${redirectUrl.hostname}`);
         res.status(403).json({ error: "Docelowy host przekierowania nie jest dozwolony" });
         return;
       }
+
+      // Zapisujemy unikalne kliknięcie po stronie serwera (clickid = UUIDv4, bez danych osobowych)
+      const clickid = await trackClick(req, offer, rawSource);
 
       redirectUrl.searchParams.set("epi", clickid);
       redirectUrl.searchParams.set("epi2", rawSource);
@@ -312,44 +364,32 @@ async function startServer() {
     }
   });
 
-  // 3. Postback z sieci afiliacyjnej (Money2Money / uniwersalny webhook z walidacją)
+  // 3. Postback z sieci afiliacyjnej (wymagany sekret serwera, walidacja i idempotencja)
   app.get("/api/postback", async (req, res) => {
     try {
-      // Prefer header-based secret for better security
-      const headerSecret = (req.headers['x-postback-secret'] as string) || "";
-      const envSecret = (process.env.POSTBACK_SECRET || "").trim();
-      const querySecret = (req.query.secret as string) || (req.query.token as string) || undefined;
+      const headerSecret = (req.headers["x-postback-secret"] as string) || "";
+      const querySecret = (req.query.secret as string) || (req.query.token as string) || "";
+      const providedSecret = headerSecret || querySecret;
 
-      if (envSecret) {
-        if (!headerSecret || headerSecret !== envSecret) {
-          // Allow legacy query secret but log a warning
-          if (!querySecret || querySecret !== envSecret) {
-            console.warn('[Postback] Brak prawidłowego nagłówka x-postback-secret ani query.secret');
-            res.status(403).json({ error: 'Brak lub nieprawidłowy sekret postback' });
-            return;
-          } else {
-            console.warn('[Postback] Użyto sekretu w query string — rozważ przesyłanie sekretu w nagłówku x-postback-secret');
-          }
-        }
-      } else {
-        // No env secret configured — accept but warn in logs
-        console.warn('[Postback] POSTBACK_SECRET nie jest skonfigurowany — postbacky nie są w pełni zabezpieczone');
+      if (!headerSecret && querySecret) {
+        console.warn("[Postback] Użyto sekretu w query string — zalecany nagłówek x-postback-secret.");
       }
 
-      // Obsługujemy zarówno clickid, jak i epi / subid
       const clickid = (req.query.clickid || req.query.epi || req.query.subid) as string;
       const payoutRaw = req.query.payout || req.query.commission || req.query.rate || req.query.amount;
+      const actionRaw = req.query.action || req.query.status || "conversion";
 
-      const result = await trackConversion(clickid, payoutRaw, headerSecret || querySecret);
+      const result = await trackConversion(clickid, payoutRaw, providedSecret, actionRaw);
 
       if (!result.success) {
         res.status(result.status).json({ success: false, error: result.message });
         return;
       }
 
-      console.log(`[Postback] Potwierdzono konwersję: id=${result.clickid}, payout=${result.payout}`);
       res.status(200).json({
         success: true,
+        duplicate: Boolean(result.duplicate),
+        conversionType: result.conversionType,
         message: result.message,
         clickid: result.clickid,
         payout: result.payout,
@@ -516,8 +556,8 @@ async function startServer() {
     }
   });
 
-  // 9. Endpoint diagnostyczny (System Health Check) - Supabase & Gemini
-  app.get("/api/health", async (req, res) => {
+  // 9. Endpoint diagnostyczny (System Health Diagnostics) - Supabase & Gemini
+  app.get("/api/health/diagnostics", async (req, res) => {
     const startTime = Date.now();
 
     // Diagnostyka Supabase
@@ -918,16 +958,18 @@ KRYTYCZNE ZASADY DANYCH FINANSOWYCH:
         : [];
 
       const prompt = isDe
-        ? `Wähle genau ein am besten passendes Finanzprodukt (recommendedOfferId) aus der folgenden Angebotsliste anhand des Nutzerprofils.
+        ? `Wähle genau ein passendes Finanzprodukt (recommendedOfferId) aus der folgenden Angebotsliste anhand des Nutzerprofils.
 Nutzerprofil: ${JSON.stringify(quizData || {})}
 Verfügbare Angebote: ${JSON.stringify(compactOffers)}
 
-Antworte ausschließlich im JSON-Format und schreibe reasoning, rrso, maxAmount und decisionTime auf Deutsch, präzise und realistisch anhand der Angebotsdaten.`
-        : `Wybierz dokładnie jeden najlepiej dopasowany produkt finansowy (recommendedOfferId) z poniższej listy na podstawie profilu użytkownika.
+WICHTIG: Erfinde KEINE Zinssätze, RRSO, Prämien, Beträge oder Bearbeitungszeiten. Übernimm rrso, maxAmount und decisionTime ausschließlich wörtlich aus params des gewählten Angebots oder lasse sie leer ("").
+Antworte ausschließlich im JSON-Format auf Deutsch.`
+        : `Wybierz dokładnie jeden pasujący produkt finansowy (recommendedOfferId) z poniższej listy na podstawie profilu użytkownika.
 Profil użytkownika: ${JSON.stringify(quizData || {})}
 Dostępne oferty: ${JSON.stringify(compactOffers)}
 
-Odpowiedz wyłącznie w formacie JSON i napisz pola reasoning, rrso, maxAmount oraz decisionTime po polsku, konkretnie i zgodnie z danymi z katalogu.`;
+WAŻNE: Nie wymyślaj oprocentowania, RRSO, premii, limitów kwot ani czasu decyzji. Pola rrso, maxAmount oraz decisionTime kopiuj wyłącznie z params wybranej oferty, a jeśli ich nie ma w katalogu — zwróć pusty string ("").
+Odpowiedz wyłącznie w formacie JSON po polsku.`;
 
       const candidateModels = ["gemini-3.8-flash", "gemini-flash-latest", "gemini-3.1-flash-lite"];
       let aiResponse: any = null;
@@ -945,43 +987,39 @@ Odpowiedz wyłącznie w formacie JSON i napisz pola reasoning, rrso, maxAmount o
       }
 
       if (aiResponse?.text) {
-        let parsed = {};
-        try { parsed = JSON.parse(aiResponse.text || '{}'); } catch(e) { console.warn('[AIOffers] Niepoprawny JSON od modelu AI, użycie fallbacku.'); }
-        res.json(parsed);
-        return;
+        let parsed: any = {};
+        try { parsed = JSON.parse(aiResponse.text || '{}'); } catch { console.warn('[AIOffers] Niepoprawny JSON od modelu AI, użycie fallbacku.'); }
+        // Walidacja: model nie może zwrócić ID spoza przekazanego katalogu
+        const validOffer = compactOffers.find((o) => o.id === parsed.recommendedOfferId);
+        if (validOffer) {
+          res.json({
+            recommendedOfferId: validOffer.id,
+            reasoning: typeof parsed.reasoning === "string" ? parsed.reasoning : "",
+            rrso: validOffer.params?.rrso || validOffer.params?.oprocentowanie || "",
+            maxAmount: validOffer.params?.kwota || validOffer.params?.["maks. kwota"] || "",
+            decisionTime: validOffer.params?.decyzja || validOffer.params?.["czas decyzji"] || "",
+          });
+          return;
+        }
       }
 
-      throw new Error("Wszystkie modele AI zajęte");
+      throw new Error("Brak poprawnej odpowiedzi modelu AI");
     } catch (error: any) {
       console.warn('AI Offer Fallback:', error?.message || error);
-      if (availableOffers && availableOffers.length > 0) {
+      if (Array.isArray(availableOffers) && availableOffers.length > 0) {
         const fallbackOffer = availableOffers[0];
-        const offerLower = ((fallbackOffer.name || '') + ' ' + (fallbackOffer.category || '')).toLowerCase();
-        const isAccount = offerLower.includes('konto');
-        const isDeposit = offerLower.includes('lokat') || offerLower.includes('oszczędn');
-
-        let smartReasoning = isDe
-          ? "Angebot aus dem aktuellen Katalog auf Basis eines niedrigen effektiven Jahreszinses, transparenter Kosten und Online-Antragsstellung ausgewählt."
-          : "Oferta wyselekcjonowana z aktualnego katalogu na podstawie niskiego RRSO, przejrzystych kosztów i procesu online.";
-        if (isAccount) {
-          smartReasoning = isDe
-            ? "Konto aus dem aktuellen Katalog hinsichtlich niedriger Kontoführungsgebühren und Online-Eröffnung ausgewählt."
-            : "Konto wybrane z aktualnego katalogu pod kątem niskich opłat za prowadzenie i dostępności wniosku online.";
-        } else if (isDeposit) {
-          smartReasoning = isDe
-            ? "Sparprodukt aus dem aktuellen Katalog auf Basis des Zinssatzes und der BFG-Einlagensicherung ausgewählt."
-            : "Produkt oszczędnościowy wybrany z aktualnego katalogu na podstawie stawki oprocentowania i ochrony BFG.";
-        }
-
+        const params = fallbackOffer.params || {};
         res.json({
           recommendedOfferId: fallbackOffer.id,
-          reasoning: smartReasoning,
-          rrso: fallbackOffer.params?.rrso || fallbackOffer.rrso || (isAccount ? (isDe ? "0 zł / Monat" : "0 zł / m-c") : (isDe ? "ab 0% eff. Zins" : "od 0% RRSO")),
-          maxAmount: fallbackOffer.params?.kwota || fallbackOffer.maxAmount || (isAccount ? (isDe ? "Prämie bis 650 zł" : "Premia do 650 zł") : (isDe ? "bis 150.000 zł" : "do 150 000 zł")),
-          decisionTime: fallbackOffer.params?.decyzja || fallbackOffer.decisionTime || (isDe ? "Bereits in 15 Min." : "Nawet w 15 min"),
+          reasoning: isDe
+            ? "Angebot anhand der ausgewählten Kategorie aus dem aktuellen Katalog sortiert. Bitte prüfe die aktuellen Bedingungen vor dem Antrag."
+            : "Oferta dopasowana według wybranej kategorii z aktualnego katalogu. Przed złożeniem wniosku sprawdź bieżące warunki na stronie partnera.",
+          rrso: params.rrso || params.oprocentowanie || "",
+          maxAmount: params.kwota || params["maks. kwota"] || "",
+          decisionTime: params.decyzja || params["czas decyzji"] || "",
         });
       } else {
-        res.status(500).json({ error: isDe ? "Fehler in der KI-Empfehlungs-Engine" : "Błąd silnika rekomendacji AI" });
+        res.status(404).json({ error: isDe ? "Keine passenden Angebote im Katalog" : "Brak dopasowanych ofert w katalogu" });
       }
     }
   });
@@ -1054,6 +1092,7 @@ Odpowiedz wyłącznie w formacie JSON i napisz pola reasoning, rrso, maxAmount o
 
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`RaportFinansowy24 running on http://localhost:${PORT}`);
+    startOfferSyncScheduler();
   });
 }
 

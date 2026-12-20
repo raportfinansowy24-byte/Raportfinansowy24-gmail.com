@@ -1,43 +1,26 @@
 import React, { useState, useEffect } from 'react';
 import { Offer } from '../services/aiOfferService';
-import { ShieldCheck, Clock, Zap, ArrowRight, TrendingUp, CheckCircle2, Lock, RefreshCw } from 'lucide-react';
+import { ShieldCheck, Clock, ArrowRight, TrendingUp, CheckCircle2, Lock, RefreshCw, AlertTriangle, Info } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useLanguage } from '../context/LanguageContext';
+import { AFFILIATE_DISCLOSURE } from '../data/editorialContent';
 
 interface DailyOfferStatus {
   offerId: string | null;
-  campaignActive: boolean;
-  httpStatus: number;
-  verifiedAt: string;
-  verifiedDateDisplay: string;
-  verifiedTimeDisplay: string;
-  nextRefreshAt: string;
+  campaignActive: boolean | null;
+  httpStatus: number | null;
+  verificationError?: string | null;
+  verifiedAt: string | null;
+  verifiedDateDisplay: string | null;
+  verifiedTimeDisplay: string | null;
+  nextRefreshAt: string | null;
   refreshCycleLabel: string;
   catalogTotalOffers: number;
+  catalogLastSyncedAt?: string | null;
+  catalogFreshnessStatus?: 'fresh' | 'stale' | 'unknown';
   offerClicksToday: number;
   totalClicksToday: number;
 }
-
-const getFallbackTodayDisplay = (locale: string) => {
-  try {
-    return {
-      date: new Intl.DateTimeFormat(locale, {
-        timeZone: 'Europe/Warsaw',
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-      }).format(new Date()),
-      time: new Intl.DateTimeFormat(locale, {
-        timeZone: 'Europe/Warsaw',
-        hour: '2-digit',
-        minute: '2-digit',
-      }).format(new Date()),
-    };
-  } catch {
-    const iso = new Date().toISOString();
-    return { date: iso.slice(0, 10), time: iso.slice(11, 16) };
-  }
-};
 
 export function AiOfferRecommendations({
   offers,
@@ -50,7 +33,6 @@ export function AiOfferRecommendations({
 }) {
   const { tr, locale } = useLanguage();
   const [dailyStatusMap, setDailyStatusMap] = useState<Record<string, DailyOfferStatus>>({});
-  const fallbackNow = getFallbackTodayDisplay(locale);
 
   useEffect(() => {
     let cancelled = false;
@@ -69,7 +51,7 @@ export function AiOfferRecommendations({
           }));
         }
       } catch {
-        // zachowaj bezpieczny stan bazowy z bieżącą datą
+        // nie zakładamy statusu active przy błędzie sieci
       }
     };
 
@@ -79,371 +61,244 @@ export function AiOfferRecommendations({
     };
   }, [offers]);
 
-  const buildOfferHref = (offer: Offer) => {
+  const buildOfferHref = (offer: Offer): string | null => {
     const cleanId = offer.id?.trim();
-    if (cleanId) {
-      return `/api/go?offerId=${encodeURIComponent(cleanId)}&source=${encodeURIComponent(source)}`;
-    }
-    const rawUrl = offer.url?.trim();
-    if (rawUrl && (/^https?:\/\//i.test(rawUrl) || rawUrl.startsWith('/api/go'))) {
-      return rawUrl;
-    }
-    return `/api/go?offerId=revolut-standard&source=${encodeURIComponent(source)}`;
+    if (!cleanId) return null;
+    return `/api/go?offerId=${encodeURIComponent(cleanId)}&source=${encodeURIComponent(source)}`;
   };
 
-  const getEngagingReasoning = (offer: Offer) => {
-    const desc = offer.description || '';
-    const text = ((offer.name || '') + ' ' + (offer.comment || '')).toLowerCase();
-
-    if (!desc || desc.toLowerCase().includes('systemowy') || desc.toLowerCase().includes('zapasow') || desc.length < 15) {
-      if (text.includes('hipoteczn') || text.includes('mieszkaniow') || text.includes('velodom')) {
-        return tr(
-          'Oferta wybrana z katalogu hipotecznego na podstawie aktualnego RRSO, marży banku oraz dostępności finansowania online.',
-          'Angebot aus dem Hypothekenkatalog auf Basis des aktuellen effektiven Jahreszinses (RRSO), der Bankmarge und der Online-Verfügbarkeit ausgewählt.'
-        );
-      }
-      if (text.includes('konto')) {
-        return tr(
-          'Konto wybrane z aktualnego katalogu na podstawie opłat za prowadzenie, kosztów karty oraz procesu otwarcia online.',
-          'Konto aus dem aktuellen Katalog auf Basis der Kontoführungsgebühren, Kartenkosten und Online-Eröffnung ausgewählt.'
-        );
-      }
-      if (text.includes('lokat') || text.includes('oszczędn')) {
-        return tr(
-          'Produkt oszczędnościowy wybrany z katalogu na podstawie oprocentowania i ochrony środków przez Bankowy Fundusz Gwarancyjny.',
-          'Sparprodukt aus dem Katalog auf Basis des Zinssatzes und der Einlagensicherung durch den Bankgarantiefonds (BFG) ausgewählt.'
-        );
-      }
-      if (text.includes('konsolid')) {
-        return tr(
-          'Oferta konsolidacyjna dobrana z katalogu pod kątem oprocentowania oraz możliwości połączenia rat online.',
-          'Umschuldungsangebot aus dem Katalog hinsichtlich des Zinssatzes und der Möglichkeit zur Online-Zusammenlegung von Raten ausgewählt.'
-        );
-      }
-      return tr(
-        'Oferta wybrana z aktualnego katalogu pod kątem kosztów całkowitych (RRSO), przejrzystych warunków i wniosku online.',
-        'Angebot aus dem aktuellen Katalog hinsichtlich der Gesamtkosten (eff. Jahreszins), transparenter Konditionen und Online-Antrag ausgewählt.'
-      );
+  const formatSyncDate = (iso?: string | null): string | null => {
+    if (!iso) return null;
+    const parsed = Date.parse(iso);
+    if (!Number.isFinite(parsed)) return null;
+    try {
+      return new Intl.DateTimeFormat(locale, {
+        timeZone: 'Europe/Warsaw',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(new Date(parsed));
+    } catch {
+      return iso.slice(0, 16).replace('T', ' ');
     }
-    return desc;
   };
 
-  const getDisplayParameters = (offer: Offer) => {
-    const text = ((offer.name || '') + ' ' + (offer.comment || '')).toLowerCase();
-    const isMortgage = text.includes('hipoteczn') || text.includes('mieszkaniow') || text.includes('velodom') || text.includes('pekao') || text.includes('millennium');
-    const isAccount = !isMortgage && text.includes('konto');
-    const isDeposit = !isMortgage && (text.includes('lokat') || text.includes('oszczędn'));
-    const isConsolidation = !isMortgage && text.includes('konsolid');
-
-    let label1 = tr('RRSO / Koszt', 'Eff. Zins / Kosten');
-    let value1 = offer.rrso || offer.interestRate || tr('Wg tabeli banku', 'Laut Banktarif');
-    let sub1 = tr('Z katalogu ofert', 'Aus dem Angebotskatalog');
-
-    let label2 = tr('Proces wniosku', 'Antragsprozess');
-    let value2 = offer.decisionTime || 'Online';
-    let sub2 = tr('Wniosek u partnera', 'Antrag beim Partner');
-
-    let label3 = tr('Kwota / Parametr', 'Betrag / Parameter');
-    let value3 = offer.maxAmount || tr('Wg oferty banku', 'Laut Bankangebot');
-    let sub3 = tr('Zależnie od oceny zdolności', 'Abhängig von der Bonität');
-
-    let ctaTitle = tr('Przejdź do Oferty Partnera', 'Zum Partnerangebot');
-
-    if (isMortgage) {
-      label1 = tr('Oprocentowanie / RRSO', 'Zinssatz / Eff. Zins');
-      value1 = offer.rrso || tr('Wg tabeli banku', 'Laut Banktarif');
-      sub1 = tr('Dane z katalogu ofert', 'Daten aus dem Angebotskatalog');
-
-      label2 = tr('Wkład własny', 'Eigenkapital');
-      value2 = tr('od 10% LTV', 'ab 10% LTV');
-      sub2 = tr('Zależnie od banku', 'Je nach Bank');
-
-      label3 = tr('Finansowanie', 'Finanzierung');
-      value3 = offer.maxAmount || tr('Wg zdolności', 'Nach Bonität');
-      sub3 = tr('Kredyt hipoteczny', 'Hypothekenkredit');
-
-      ctaTitle = tr('Sprawdź Warunki w Banku', 'Konditionen bei der Bank prüfen');
-    } else if (isAccount) {
-      label1 = tr('Opłata za konto', 'Kontogebühr');
-      value1 = offer.rrso || tr('Wg tabeli opłat', 'Laut Gebührentabelle');
-      sub1 = tr('Warunki banku', 'Bankkonditionen');
-
-      label2 = tr('Otwarcie', 'Eröffnung');
-      value2 = offer.decisionTime || 'Online';
-      sub2 = tr('Wniosek internetowy', 'Online-Antrag');
-
-      label3 = tr('Bonus / Parametr', 'Prämie / Parameter');
-      value3 = offer.maxAmount || tr('Wg regulaminu', 'Laut Teilnahmebedingungen');
-      sub3 = tr('Szczegóły u partnera', 'Details beim Partner');
-
-      ctaTitle = tr('Sprawdź Konto w Banku', 'Konto bei der Bank prüfen');
-    } else if (isDeposit) {
-      label1 = tr('Oprocentowanie', 'Zinssatz');
-      value1 = offer.rrso || tr('Wg oferty', 'Laut Angebot');
-      sub1 = tr('W skali roku', 'Pro Jahr (p.a.)');
-
-      label2 = tr('Gwarancja', 'Sicherung');
-      value2 = 'BFG';
-      sub2 = tr('Do 100 000 EUR', 'Bis 100.000 EUR');
-
-      label3 = tr('Parametr', 'Parameter');
-      value3 = offer.maxAmount || tr('Wg oferty', 'Laut Angebot');
-      sub3 = tr('Depozyt bankowy', 'Bankeinlage');
-
-      ctaTitle = tr('Sprawdź Ofertę Lokaty', 'Festgeldangebot prüfen');
-    } else if (isConsolidation) {
-      label1 = tr('Oprocentowanie / RRSO', 'Zinssatz / Eff. Zins');
-      value1 = offer.rrso || tr('Wg oferty', 'Laut Angebot');
-      sub1 = tr('Jedna rata', 'Eine Monatsrate');
-
-      label2 = tr('Proces', 'Ablauf');
-      value2 = offer.decisionTime || 'Online';
-      sub2 = tr('Ocena zdolności', 'Bonitätsprüfung');
-
-      label3 = tr('Kwota', 'Betrag');
-      value3 = offer.maxAmount || tr('Wg zdolności', 'Nach Bonität');
-      sub3 = tr('Spłata zobowiązań', 'Ablösung von Krediten');
-
-      ctaTitle = tr('Sprawdź Konsolidację', 'Umschuldung prüfen');
-    }
-
-    return { label1, value1, sub1, label2, value2, sub2, label3, value3, sub3, ctaTitle, isMortgage };
-  };
-
-  const primaryDaily = offers[0]?.id ? dailyStatusMap[offers[0].id] : undefined;
-  const headerDate = primaryDaily?.verifiedDateDisplay || fallbackNow.date;
+  if (!offers || offers.length === 0) {
+    return (
+      <div className="w-full max-w-lg mx-auto rf-panel p-6 text-center space-y-2">
+        <AlertTriangle size={24} className="text-amber-300 mx-auto" />
+        <p className="text-sm font-bold text-white">
+          {tr('Brak dopasowanych ofert w aktualnym katalogu', 'Keine passenden Angebote im aktuellen Katalog')}
+        </p>
+        <p className="text-xs text-[#A8B8D8]">
+          {tr(
+            'Nie wyświetlamy ofert zastępczych spoza wybranej kategorii. Zmień kryteria wyszukiwania lub sprawdź ponownie po następnej synchronizacji.',
+            'Wir zeigen keine Ersatzangebote aus fremden Kategorien. Bitte ändern Sie die Kriterien oder prüfen Sie es nach der nächsten Synchronisierung.'
+          )}
+        </p>
+      </div>
+    );
+  }
 
   return (
-    <div className="w-full max-w-lg mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
-      {/* Nagłówek oparty o dzienną weryfikację katalogu */}
-      <div className="flex flex-col items-center text-center space-y-2 mb-6">
-        <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-zinc-900 border border-white/15 text-zinc-200 text-[11px] font-bold uppercase tracking-wider mb-1">
-          <RefreshCw size={12} className="text-emerald-400" />
-          <span>{tr(`Katalog ofert · Odświeżono ${headerDate}`, `Angebotskatalog · Aktualisiert ${headerDate}`)}</span>
-        </div>
-        <h2 className="text-2xl sm:text-3xl font-black text-white leading-tight tracking-tight uppercase">
-          {tr('Rekomendacja', 'Empfehlung')} <span className="text-[#DC143C]">{tr('Z Katalogu', 'Aus dem Katalog')}</span>
+    <div className="w-full max-w-lg mx-auto space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-700">
+      <div className="flex flex-col items-center text-center space-y-2 mb-4">
+        <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-white leading-tight tracking-tight">
+          {tr('Dopasowanie z ', 'Auswahl aus dem ')}
+          <span className="text-[#22D3EE]">{tr('katalogu ofert', 'Angebotskatalog')}</span>
         </h2>
-        <p className="text-zinc-300 text-xs sm:text-sm font-normal max-w-md">
+        <p className="text-[#A8B8D8] text-xs sm:text-sm max-w-md">
           {tr(
-            'Oferta wybrana z aktualnego zestawienia partnerów na podstawie wpisanych parametrów symulacji.',
-            'Angebot ausgewählt aus der aktuellen Partnerübersicht anhand der eingegebenen Simulationsparameter.'
+            'Prezentujemy wyłącznie parametry obecne w katalogu źródłowym. Najpierw sprawdź warunki i datę weryfikacji, potem przejdź do strony partnera.',
+            'Wir zeigen nur Werte aus dem Quellkatalog. Prüfen Sie zuerst Bedingungen und Prüfdatum, bevor Sie zum Partner wechseln.'
           )}
         </p>
       </div>
 
       <motion.div
         className="space-y-6"
-        variants={{
-          hidden: { opacity: 0 },
-          show: {
-            opacity: 1,
-            transition: {
-              staggerChildren: 0.15,
-            },
-          },
-        }}
-        initial="hidden"
-        animate="show"
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35 }}
       >
         {offers.map((offer) => {
-          const params = getDisplayParameters(offer);
-          const reasoning = getEngagingReasoning(offer);
           const daily = dailyStatusMap[offer.id];
-          const verifiedDate = daily?.verifiedDateDisplay || fallbackNow.date;
-          const verifiedTime = daily?.verifiedTimeDisplay || fallbackNow.time;
-          const isCampaignActive = daily ? daily.campaignActive : true;
+          const href = buildOfferHref(offer);
+          const syncDisplay =
+            formatSyncDate(offer.lastSyncedAt || daily?.catalogLastSyncedAt) ||
+            (daily?.verifiedDateDisplay
+              ? `${daily.verifiedDateDisplay}${daily.verifiedTimeDisplay ? ` (${daily.verifiedTimeDisplay})` : ''}`
+              : null);
+          const isStale =
+            offer.freshnessStatus === 'stale' ||
+            offer.freshnessStatus === 'unknown' ||
+            daily?.catalogFreshnessStatus === 'stale';
+          const statusVerifiedActive = daily?.campaignActive === true && !isStale;
+          const paramEntries = offer.params ? Object.entries(offer.params).slice(0, 4) : [];
 
           return (
-            <motion.div
-              key={offer.id}
-              variants={{
-                hidden: { opacity: 0, scale: 0.95, y: 20 },
-                show: { opacity: 1, scale: 1, y: 0, transition: { type: 'spring', stiffness: 300, damping: 24 } },
-              }}
-              className="relative group"
-            >
-              {/* Rzetelne etykiety statusu dziennego */}
-              <div
-                className={`absolute -top-3.5 left-5 z-20 text-[10px] font-black px-3.5 py-1 rounded-full uppercase tracking-tight shadow-xl flex items-center gap-1.5 border ${
-                  isCampaignActive
-                    ? 'bg-emerald-500 text-black border-emerald-400/50'
-                    : 'bg-amber-400 text-black border-amber-300/50'
-                }`}
-              >
-                <ShieldCheck size={11} />
-                <span>
-                  {isCampaignActive
-                    ? tr(`Kampania aktywna · Stan z ${verifiedDate}`, `Kampagne aktiv · Stand ${verifiedDate}`)
-                    : tr(`Wymaga sprawdzenia · Stan z ${verifiedDate}`, `Prüfung erforderlich · Stand ${verifiedDate}`)}
-                </span>
+            <div key={offer.id} className="rf-panel p-5 sm:p-6 space-y-4 border border-[#22D3EE]/30">
+              {/* 1. Status weryfikacji i źródło */}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-semibold ${
+                    statusVerifiedActive
+                      ? 'bg-[#39FF88]/10 text-[#39FF88] border-[#39FF88]/30'
+                      : 'bg-amber-500/10 text-amber-200 border-amber-400/30'
+                  }`}
+                >
+                  {statusVerifiedActive ? <ShieldCheck size={13} /> : <AlertTriangle size={13} />}
+                  <span>
+                    {statusVerifiedActive
+                      ? tr('Link aktywny', 'Link aktiv')
+                      : daily?.campaignActive === false
+                      ? tr('Link wymaga sprawdzenia', 'Link prüfen')
+                      : isStale
+                      ? tr('Wymaga weryfikacji', 'Prüfung erforderlich')
+                      : tr('Weryfikacja w toku', 'Prüfung läuft')}
+                  </span>
+                </div>
+
+                {daily && daily.catalogTotalOffers > 0 && (
+                  <span className="text-[11px] font-mono text-[#94A8CC] tabular-nums">
+                    {tr('Katalog:', 'Katalog:')} {daily.catalogTotalOffers} {tr('ofert', 'Angebote')}
+                  </span>
+                )}
               </div>
 
-              <div className="absolute -top-3.5 right-5 z-20 bg-zinc-800 text-zinc-100 text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-tight shadow-xl flex items-center gap-1 border border-white/15">
-                <span>{offer.comment || tr('Oferta Partnerska', 'Partnerangebot')}</span>
+              {/* 2. Nazwa i źródło */}
+              <div className="space-y-1">
+                <p className="text-[11px] text-[#22D3EE] font-semibold">
+                  {offer.sourceLabel || 'Tomasz Money (toomasz-money.oferty-kredytowe.pl)'}
+                </p>
+                <h3 className="font-display text-xl sm:text-2xl font-extrabold text-white leading-snug">
+                  {offer.name}
+                </h3>
               </div>
 
-              {/* Główny kontener karty */}
-              <div className="relative overflow-hidden rounded-[28px] bg-gradient-to-b from-[#1c1c24] via-[#14141a] to-[#0e0e12] border-2 border-[#DC143C]/40 shadow-2xl transition-all duration-500 group-hover:border-[#DC143C] group-hover:shadow-[0_20px_50px_rgba(220,20,60,0.25)]">
-                <div className="absolute -top-24 -right-24 w-60 h-60 bg-[#DC143C]/15 rounded-full blur-3xl pointer-events-none" />
-                <div className="absolute -bottom-24 -left-24 w-60 h-60 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
+              {/* 3. Opis / podstawa dopasowania */}
+              {offer.description && (
+                <div className="rounded-xl p-3.5 bg-[#060D1F]/70 border border-white/[0.08] text-xs sm:text-sm text-[#C7D4EE] leading-relaxed">
+                  {offer.description}
+                </div>
+              )}
 
-                <div className="p-5 sm:p-6 space-y-4 relative z-10">
-                  {/* Pasek dziennej weryfikacji */}
-                  <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs font-semibold">
-                    <span className="flex items-center gap-1.5">
-                      <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
-                      <span>{tr(`Link zweryfikowany dzisiaj (${verifiedTime})`, `Link heute verifiziert (${verifiedTime})`)}</span>
-                    </span>
-                    <span className="font-mono font-bold text-white tabular-nums">
-                      {tr('Baza:', 'Basis:')} {daily?.catalogTotalOffers ?? '105+'} {tr('ofert', 'Angebote')}
-                    </span>
-                  </div>
-
-                  {/* Tytuł i status partnera */}
-                  <div className="text-center pt-1 space-y-2">
-                    <h3 className="text-xl sm:text-2xl font-black text-white tracking-tight leading-snug group-hover:text-[#DC143C] transition-colors">
-                      {offer.name}
-                    </h3>
-                    <div className="inline-flex items-center justify-center gap-1.5 text-emerald-400 bg-emerald-500/10 px-3 py-0.5 rounded-full border border-emerald-500/20">
-                      <ShieldCheck size={14} />
-                      <span className="text-[10px] font-bold uppercase tracking-wider">
-                        {tr('Oficjalny Link Partnerski · Odświeżanie co 24h', 'Offizieller Partnerlink · Aktualisierung alle 24h')}
+              {/* 4. Wyłącznie rzeczywiste parametry z katalogu */}
+              {paramEntries.length > 0 || offer.rrso || offer.maxAmount || offer.decisionTime ? (
+                <div className="grid grid-cols-2 gap-2.5">
+                  {offer.rrso && !isStale && (
+                    <div className="bg-[#060D1F]/70 p-3 rounded-xl border border-white/[0.08]">
+                      <div className="flex items-center justify-between text-[#94A8CC] text-[10px] font-semibold mb-0.5">
+                        <span>{tr('RRSO / Stawka', 'Eff. Zins')}</span>
+                        <TrendingUp size={12} className="text-[#22D3EE]" />
+                      </div>
+                      <p className="text-sm sm:text-base font-bold text-white font-mono">{offer.rrso}</p>
+                    </div>
+                  )}
+                  {offer.decisionTime && (
+                    <div className="bg-[#060D1F]/70 p-3 rounded-xl border border-white/[0.08]">
+                      <div className="flex items-center justify-between text-[#94A8CC] text-[10px] font-semibold mb-0.5">
+                        <span>{tr('Czas decyzji', 'Bearbeitung')}</span>
+                        <Clock size={12} className="text-[#39FF88]" />
+                      </div>
+                      <p className="text-sm sm:text-base font-bold text-white font-mono">{offer.decisionTime}</p>
+                    </div>
+                  )}
+                  {offer.maxAmount && !isStale && (
+                    <div className="col-span-2 bg-[#060D1F]/70 p-3 rounded-xl border border-white/[0.08]">
+                      <span className="text-[10px] text-[#94A8CC] font-semibold block mb-0.5">
+                        {tr('Kwota / parametr z katalogu', 'Betrag / Katalogparameter')}
+                      </span>
+                      <p className="text-base font-bold text-white font-mono">{offer.maxAmount}</p>
+                    </div>
+                  )}
+                  {paramEntries.map(([k, v]) => (
+                    <div key={k} className="bg-[#060D1F]/60 p-3 rounded-xl border border-white/[0.06]">
+                      <span className="text-[10px] text-[#94A8CC] capitalize block">{k}</span>
+                      <span className="text-xs sm:text-sm font-semibold text-white font-mono">
+                        {isStale && /premi|bonus|zwrot|cashback/i.test(k)
+                          ? tr('Wymaga weryfikacji', 'Prüfung erforderlich')
+                          : v}
                       </span>
                     </div>
-                  </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400/20 text-xs text-amber-100">
+                  {tr(
+                    'Katalog źródłowy nie udostępnił szczegółowych parametrów liczbowych (np. RRSO lub kwoty premii). Sprawdź je przed decyzją w dokumentach partnera.',
+                    'Der Quellkatalog enthält keine detaillierten Zahlenwerte (z. B. Effektivzins). Bitte prüfen Sie diese direkt beim Partner.'
+                  )}
+                </div>
+              )}
 
-                  {/* Rzetelny opis doboru */}
-                  <div className="rounded-2xl p-4 bg-white/[0.04] border border-white/[0.08] relative overflow-hidden">
-                    <div className="flex items-center gap-2 text-xs font-bold text-[#DC143C] uppercase tracking-wider mb-1.5">
-                      <span>{tr('Podstawa rekomendacji:', 'Grundlage der Empfehlung:')}</span>
-                    </div>
-                    <p className="text-zinc-200 text-xs sm:text-sm leading-relaxed">
-                      {reasoning}
-                    </p>
-                  </div>
+              {/* 5. Cechy z katalogu */}
+              {offer.features && offer.features.length > 0 && (
+                <ul className="space-y-1.5 text-xs text-[#C7D4EE]">
+                  {offer.features.slice(0, 4).map((feat, i) => (
+                    <li key={i} className="flex items-start gap-2">
+                      <CheckCircle2 size={14} className="text-[#39FF88] shrink-0 mt-0.5" />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
 
-                  {/* Parametry finansowe z katalogu */}
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="bg-black/50 p-3.5 sm:p-4 rounded-xl border border-white/[0.08] flex flex-col justify-between">
-                      <div className="flex items-center justify-between text-zinc-400 text-[10px] uppercase font-bold tracking-wider mb-1">
-                        <span>{params.label1}</span>
-                        <TrendingUp size={12} className="text-[#DC143C]" />
-                      </div>
-                      <p className="text-lg sm:text-xl font-black text-white font-mono">{params.value1}</p>
-                      <span className="text-[9px] text-zinc-400 mt-0.5">{params.sub1}</span>
-                    </div>
-
-                    <div className="bg-black/50 p-3.5 sm:p-4 rounded-xl border border-white/[0.08] flex flex-col justify-between">
-                      <div className="flex items-center justify-between text-zinc-400 text-[10px] uppercase font-bold tracking-wider mb-1">
-                        <span>{params.label2}</span>
-                        <Clock size={12} className="text-emerald-400" />
-                      </div>
-                      <p className="text-lg sm:text-xl font-black text-white font-mono">{params.value2}</p>
-                      <span className="text-[9px] text-zinc-400 mt-0.5">{params.sub2}</span>
-                    </div>
-
-                    <div className="col-span-2 bg-black/60 p-4 rounded-xl border border-white/[0.08] flex items-center justify-between">
-                      <div>
-                        <span className="text-[10px] text-zinc-400 uppercase font-bold tracking-wider block mb-0.5">
-                          {params.label3}
-                        </span>
-                        <p className="text-xl sm:text-2xl font-black text-white font-mono tracking-tight">
-                          {params.value3}
-                        </p>
-                        <span className="text-[10px] text-emerald-400 font-semibold">{params.sub3}</span>
-                      </div>
-                      <div className="w-11 h-11 rounded-xl bg-[#DC143C]/15 flex items-center justify-center border border-[#DC143C]/30 shrink-0 text-[#DC143C] shadow-lg shadow-[#DC143C]/20">
-                        <Zap size={22} />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Informacja edukacyjna zamiast obietnic bez pokrycia */}
-                  <div className="py-2 px-1 space-y-1.5 text-xs text-zinc-300">
-                    <div className="flex items-center gap-2">
-                      <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-                      <span>{tr('Złożenie zapytania online u partnera jest bezpłatne', 'Die Online-Anfrage beim Partner ist kostenlos')}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-                      <span>{tr('Ostateczne warunki i decyzja zależą od oceny zdolności w banku', 'Endgültige Konditionen und Zusage hängen von der Bonitätsprüfung der Bank ab')}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-                      <span>{tr('Dane katalogu odświeżane i weryfikowane co 24 godziny', 'Katalogdaten werden alle 24 Stunden aktualisiert und geprüft')}</span>
-                    </div>
-                  </div>
-
-                  {/* CTA Button & Rzetelny znacznik dziennej aktualizacji */}
-                  <div className="space-y-2.5 pt-1">
-                    <div className="flex items-center justify-center gap-2 mb-2 text-zinc-300 bg-white/[0.04] py-1.5 px-3 rounded-lg border border-white/[0.08] text-[11px] font-medium">
-                      <RefreshCw size={12} className="text-emerald-400" />
-                      <span>
-                        {tr('Odświeżanie co 24h · Ostatnia weryfikacja:', 'Aktualisierung alle 24h · Letzte Prüfung:')}{' '}
-                        <strong>{verifiedDate} ({verifiedTime})</strong>
-                      </span>
-                    </div>
-
-                    <a
-                      href={buildOfferHref(offer)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSelectOffer?.(offer);
-                      }}
-                      className="group/btn relative flex flex-col items-center justify-center w-full py-4 px-6 bg-gradient-to-r from-[#DC143C] via-[#ff1a4b] to-[#b01030] hover:from-[#ff1a4b] hover:to-[#DC143C] text-white font-black text-base sm:text-lg rounded-2xl shadow-[0_12px_30px_rgba(220,20,60,0.45)] transform hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-300 uppercase tracking-tight overflow-hidden cursor-pointer"
-                    >
-                      <span className="relative z-10 flex items-center justify-center gap-2.5">
-                        <span>{params.ctaTitle}</span>
-                        <ArrowRight size={20} className="group-hover/btn:translate-x-1.5 transition-transform" />
-                      </span>
-                      <span className="relative z-10 text-[10px] text-white/90 font-normal normal-case tracking-normal mt-0.5">
-                        {params.isMortgage
-                          ? tr('Przekierowanie do oficjalnego wniosku banku', 'Weiterleitung zum offiziellen Bankantrag')
-                          : tr('Bezpieczne przekierowanie do oferty partnera', 'Sichere Weiterleitung zum Partnerangebot')}
-                      </span>
-                      <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/25 to-transparent -translate-x-full group-hover/btn:animate-[shimmer_1.5s_infinite]"></div>
-                    </a>
-                  </div>
-
-                  {/* Rzeczywiste dane z trackera + bezpieczeństwo połączenia */}
-                  <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left border-t border-white/[0.06]">
-                    <p className="text-[11px] text-zinc-400 tabular-nums">
-                      {daily && daily.offerClicksToday > 0 ? (
-                        <>
-                          {tr('Przekierowania do tej oferty dziś:', 'Weiterleitungen zu diesem Angebot heute:')}{' '}
-                          <strong className="text-white">{daily.offerClicksToday}</strong>
-                        </>
-                      ) : daily && daily.totalClicksToday > 0 ? (
-                        <>
-                          {tr('Przekierowania z portalu dziś:', 'Portal-Weiterleitungen heute:')}{' '}
-                          <strong className="text-white">{daily.totalClicksToday}</strong>
-                        </>
-                      ) : (
-                        <span>{tr('Bezpośrednie przekierowanie szyfrowane do partnera', 'Direkte verschlüsselte Weiterleitung zum Partner')}</span>
-                      )}
-                    </p>
-
-                    <div className="inline-flex items-center gap-1.5 text-[10px] text-zinc-400">
-                      <Lock size={12} className="text-emerald-400" />
-                      <span>{tr('Szyfrowanie SSL 256-bit', '256-Bit-SSL-Verschlüsselung')}</span>
-                    </div>
-                  </div>
+              {/* 6. Data weryfikacji i informacja o afiliacji PRZED przyciskiem */}
+              <div className="space-y-2 pt-3 border-t border-white/[0.08] text-[11px] text-[#A8B8D8]">
+                <div className="flex items-center gap-1.5">
+                  <RefreshCw size={12} className="text-[#22D3EE] shrink-0" />
+                  <span>
+                    {syncDisplay
+                      ? tr(`Ostatnia synchronizacja: ${syncDisplay}`, `Zuletzt synchronisiert: ${syncDisplay}`)
+                      : tr('Status synchronizacji: wymaga odświeżenia', 'Sync-Status: Aktualisierung erforderlich')}
+                  </span>
+                </div>
+                <div className="flex items-start gap-1.5">
+                  <Info size={12} className="text-[#22D3EE] shrink-0 mt-0.5" />
+                  <p className="leading-relaxed">
+                    {tr(AFFILIATE_DISCLOSURE.shortPl, AFFILIATE_DISCLOSURE.shortDe)}
+                  </p>
                 </div>
               </div>
-            </motion.div>
+
+              {/* 7. CTA do partnera */}
+              {href ? (
+                <a
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSelectOffer?.(offer);
+                  }}
+                  className="rf-btn-primary flex items-center justify-center gap-2 w-full py-3.5 px-5 rounded-xl text-sm font-bold cursor-pointer"
+                >
+                  <span>{tr('Sprawdź warunki u partnera', 'Konditionen beim Partner prüfen')}</span>
+                  <ArrowRight size={17} />
+                </a>
+              ) : null}
+
+              {/* 8. Wyłącznie realne kliknięcia z trackera */}
+              <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-[#94A8CC] border-t border-white/[0.06]">
+                <span className="tabular-nums">
+                  {daily && daily.offerClicksToday > 0
+                    ? tr(`Kliknięcia tej oferty dziś: ${daily.offerClicksToday}`, `Klicks heute für dieses Angebot: ${daily.offerClicksToday}`)
+                    : daily && daily.totalClicksToday > 0
+                    ? tr(`Kliknięcia z portalu dziś: ${daily.totalClicksToday}`, `Portal-Klicks heute: ${daily.totalClicksToday}`)
+                    : tr('Brak zarejestrowanych kliknięć dziś', 'Heute noch keine Klicks erfasst')}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Lock size={11} className="text-[#39FF88]" />
+                  <span>{tr('Połączenie szyfrowane', 'Verschlüsselte Verbindung')}</span>
+                </span>
+              </div>
+            </div>
           );
         })}
       </motion.div>
-
-      <style dangerouslySetInnerHTML={{ __html: `
-        @keyframes shimmer {
-          100% { transform: translateX(100%); }
-        }
-      `}} />
     </div>
   );
 }
-

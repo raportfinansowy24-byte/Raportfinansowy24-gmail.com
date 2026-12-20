@@ -36,7 +36,29 @@ export const OfferComparisonModal: React.FC<OfferComparisonModalProps> = ({
 
   const entries = offer.params ? Object.entries(offer.params) : [];
   const hasRrso = entries.some(([k]) => k.toLowerCase().includes('rrso'));
-  const needsRefresh = offer.verificationStatus !== 'verified' || !offer.lastCheckedDate;
+  const needsRefresh =
+    offer.freshnessStatus === 'stale' ||
+    offer.freshnessStatus === 'unknown' ||
+    offer.verificationStatus !== 'verified' ||
+    !offer.lastCheckedDate;
+  const formattedCheckedDate = (() => {
+    const raw = offer.lastSyncedAt || offer.lastCheckedDate;
+    if (!raw) return null;
+    const parsed = Date.parse(raw);
+    if (!Number.isFinite(parsed)) return raw;
+    try {
+      return new Intl.DateTimeFormat(language === 'de' ? 'de-DE' : 'pl-PL', {
+        timeZone: 'Europe/Warsaw',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(new Date(parsed));
+    } catch {
+      return raw.slice(0, 16).replace('T', ' ');
+    }
+  })();
   const attribution = readContentAttribution();
   const partnerHref = buildTrackedPath(
     `/api/go?offerId=${encodeURIComponent(offer.id)}&source=${encodeURIComponent(source)}`,
@@ -93,11 +115,11 @@ export const OfferComparisonModal: React.FC<OfferComparisonModalProps> = ({
             <div className="space-y-0.5">
               <p className="font-semibold">
                 {tr('Źródło danych:', 'Datenquelle:')}{' '}
-                <span>{offer.sourceLabel || tr('Katalog partnerski M2M', 'Partnerkatalog')}</span>
+                <span>{offer.sourceLabel || tr('Tomasz Money (toomasz-money.oferty-kredytowe.pl)', 'Tomasz Money (toomasz-money.oferty-kredytowe.pl)')}</span>
                 {' · '}
-                {offer.lastCheckedDate
-                  ? tr(`Ostatnie sprawdzenie: ${offer.lastCheckedDate}`, `Zuletzt geprüft: ${offer.lastCheckedDate}`)
-                  : tr('Wymaga potwierdzenia bieżącej tabeli banku', 'Aktuelle Bankkonditionen bestätigen')}
+                {formattedCheckedDate
+                  ? tr(`Ostatnia synchronizacja: ${formattedCheckedDate}`, `Zuletzt synchronisiert: ${formattedCheckedDate}`)
+                  : tr('Wymaga weryfikacji', 'Prüfung erforderlich')}
               </p>
               {needsRefresh && (
                 <p className="text-amber-200/90">

@@ -5,27 +5,30 @@ export interface Offer {
   id: string;
   name: string;
   description: string;
-  interestRate: string;
-  maxAmount: string;
-  rrso: string;
-  decisionTime: string;
+  interestRate?: string;
+  maxAmount?: string;
+  rrso?: string;
+  decisionTime?: string;
   comment?: string;
   url?: string;
+  sourceLabel?: string;
+  freshnessStatus?: 'fresh' | 'stale' | 'unknown';
+  verificationStatus?: 'verified' | 'needs_refresh';
+  lastSyncedAt?: string;
+  features?: string[];
+  params?: Record<string, string>;
 }
 
 export async function getAiRecommendedOffers(quizData: Record<string, any>): Promise<Offer | null> {
   const lang = getCurrentLanguage();
   const isDe = lang === 'de';
 
-  // 1. Pobierz aktualne oferty z serwera via cache client
   const availableOffers = await fetchOffersFromApi(quizData);
-  
+
   if (!availableOffers || availableOffers.length === 0) {
-    console.error("Brak dostępnych ofert do rekomendacji");
     return null;
   }
 
-  // 2. Poproś serwer o wybór z aktualnych ofert
   try {
     const response = await fetch('/api/ai-offers', {
       method: 'POST',
@@ -38,23 +41,30 @@ export async function getAiRecommendedOffers(quizData: Record<string, any>): Pro
     }
 
     const result = await response.json();
+    const recommended = availableOffers.find((offer) => offer.id === result.recommendedOfferId) || availableOffers[0];
 
-    // 3. Znajdź pełny obiekt oferty na podstawie ID
-    const recommended = availableOffers.find((offer: any) => offer.id === result.recommendedOfferId) || availableOffers[0];
-    
     if (!recommended) return null;
 
-    // 4. Mapuj na format oczekiwany przez frontend
+    const params = recommended.params || {};
     return {
       id: recommended.id,
       name: recommended.name,
-      description: result.reasoning || (isDe ? 'Angebot passend zu Ihrem Finanzprofil.' : 'Oferta dopasowana do Twojego profilu.'),
-      interestRate: "0%", // Zastąpione przez RRSO w UI
-      maxAmount: result.maxAmount || (isDe ? 'Abhängig von der Bonität' : 'Zależnie od zdolności'),
-      rrso: result.rrso || "0%",
-      decisionTime: result.decisionTime || "15 min",
+      description:
+        (typeof result.reasoning === 'string' && result.reasoning.trim()) ||
+        recommended.description ||
+        (isDe ? 'Angebot aus dem aktuellen Katalog anhand Ihrer Auswahl.' : 'Oferta wybrana z aktualnego katalogu według podanych kryteriów.'),
+      interestRate: params.oprocentowanie || undefined,
+      maxAmount: result.maxAmount || params.kwota || params['maks. kwota'] || undefined,
+      rrso: result.rrso || params.rrso || undefined,
+      decisionTime: result.decisionTime || params.decyzja || params['czas decyzji'] || undefined,
       comment: recommended.comment,
-      url: recommended.url || `/api/go?offerId=${encodeURIComponent(recommended.id)}`
+      url: `/api/go?offerId=${encodeURIComponent(recommended.id)}`,
+      sourceLabel: recommended.sourceLabel,
+      freshnessStatus: recommended.freshnessStatus,
+      verificationStatus: recommended.verificationStatus,
+      lastSyncedAt: recommended.lastSyncedAt || recommended.lastCheckedDate,
+      features: recommended.features,
+      params: recommended.params,
     };
   } catch (error) {
     console.error("Błąd podczas pobierania rekomendacji AI:", error);

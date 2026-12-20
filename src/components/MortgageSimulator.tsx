@@ -24,218 +24,58 @@ import { useViewMode } from '../context/ViewModeContext';
 import { LastAttemptBar } from './LastAttemptBar';
 import { useLanguage, Language } from '../context/LanguageContext';
 
+import { fetchOfferCatalog, Offer as CatalogOffer } from '../services/apiClient';
+import { AFFILIATE_DISCLOSURE } from '../data/editorialContent';
+
 export interface MortgageOfferItem {
   id: string;
   name: string;
   bankName: string;
-  rate: number;
-  rrso: string;
-  margin: string;
-  commission: string;
-  ltvMax: string;
-  minDownPaymentPct: number;
-  badge: string;
+  rate: number | null;
+  rrso: string | null;
+  margin: string | null;
+  commission: string | null;
   features: string[];
+  sourceLabel?: string;
+  lastSyncedAt?: string;
+  freshnessStatus?: 'fresh' | 'stale' | 'unknown';
   url: string;
 }
 
-export const MORTGAGE_BANK_OFFERS: MortgageOfferItem[] = [
-  {
-    id: "m2m-2160",
-    name: "Bank Pekao - Kredyt mieszkaniowy",
-    bankName: "Bank Pekao S.A.",
-    rate: 7.82,
-    rrso: "7.82%",
-    margin: "od 1.84%",
-    commission: "0%",
-    ltvMax: "do 90% LTV",
-    minDownPaymentPct: 10,
-    badge: "Najniższa marża",
-    features: [
-      "Wkład własny już od 10% (do 90% LTV)",
-      "0 zł prowizji za udzielenie kredytu z kontem",
-      "Długi okres spłaty nawet do 30 lat",
-      "Gwarancja stałego oprocentowania na 5 lat"
-    ],
-    url: "https://tmlead.pl/redirect/388900_2160"
-  },
-  {
-    id: "m2m-2374",
-    name: "Bank Millennium - Kredyt hipoteczny",
-    bankName: "Bank Millennium",
-    rate: 7.95,
-    rrso: "7.95%",
-    margin: "od 1.95%",
-    commission: "0 zł",
-    ltvMax: "do 90% LTV",
-    minDownPaymentPct: 10,
-    badge: "0 zł prowizji",
-    features: [
-      "0 zł prowizji na start i brak opłat przygotowawczych",
-      "Bezpłatne wakacje kredytowe raz w roku",
-      "Wcześniejsza spłata lub nadpłata bez opłat",
-      "Finansowanie nawet do 35 lat"
-    ],
-    url: "https://tmlead.pl/redirect/388900_2374"
-  },
-  {
-    id: "m2m-3042",
-    name: "VeloBank - Kredyt hipoteczny VeloDom",
-    bankName: "VeloBank",
-    rate: 7.69,
-    rrso: "7.69%",
-    margin: "od 1.79%",
-    commission: "0%",
-    ltvMax: "do 90% LTV",
-    minDownPaymentPct: 10,
-    badge: "Bonus do 5000 zł",
-    features: [
-      "Gwarancja stałego oprocentowania przez 5 lat",
-      "Voucher do 5000 zł do Media Expert lub Agata Meble",
-      "Prowizja 0% za udzielenie kredytu",
-      "Szybka decyzja w procesie cyfrowym"
-    ],
-    url: "https://tmlead.pl/redirect/388900_3042"
-  },
-  {
-    id: "m2m-3043",
-    name: "VeloBank - VeloDom dla Profesjonalistów",
-    bankName: "VeloBank",
-    rate: 7.65,
-    rrso: "7.65%",
-    margin: "od 1.75%",
-    commission: "0%",
-    ltvMax: "do 90% LTV",
-    minDownPaymentPct: 10,
-    badge: "Dla Specjalistów",
-    features: [
-      "Dedykowany dla IT, lekarzy, prawników, architektów",
-      "Uproszczona analiza dochodowa na oświadczenie",
-      "Bonus 5000 zł na zakupy domowe",
-      "Priorytetowa ścieżka rozpatrzenia wniosku"
-    ],
-    url: "https://tmlead.pl/redirect/388900_3043"
-  },
-  {
-    id: "m2m-3044",
-    name: "VeloBank - VeloDom z Refinansowaniem",
-    bankName: "VeloBank",
-    rate: 7.70,
-    rrso: "7.70%",
-    margin: "od 1.80%",
-    commission: "0 zł",
-    ltvMax: "do 90% LTV",
-    minDownPaymentPct: 10,
-    badge: "Refinansowanie",
-    features: [
-      "Przenieś drogi kredyt hipoteczny z innego banku",
-      "Obniż miesięczną ratę dzięki niższemu RRSO",
-      "0 zł prowizji za procedurę refinansowania",
-      "Możliwość dobrania dodatkowej kwoty na remont"
-    ],
-    url: "https://tmlead.pl/redirect/388900_3044"
-  },
-  {
-    id: "m2m-3166",
-    name: "Bank Millennium - Eko Kredyt Hipoteczny",
-    bankName: "Bank Millennium",
-    rate: 7.59,
-    rrso: "7.59%",
-    margin: "od 1.69%",
-    commission: "0 zł",
-    ltvMax: "do 90% LTV",
-    minDownPaymentPct: 10,
-    badge: "Eko Rabat -0.5%",
-    features: [
-      "Zniżka marży dla lokali energooszczędnych (klasa A/B)",
-      "0 zł prowizji przygotowawczej",
-      "Bezpłatna wycena nieruchomości online",
-      "Ekologiczny bonus obniżający całkowity koszt kredytu"
-    ],
-    url: "https://tmlead.pl/redirect/388900_3166"
-  }
-];
+function parseNumericRate(value?: string | null): number | null {
+  if (!value) return null;
+  const match = value.replace(',', '.').match(/[\d.]+/);
+  if (!match) return null;
+  const parsed = parseFloat(match[0]);
+  return Number.isFinite(parsed) && parsed > 0 && parsed < 50 ? parsed : null;
+}
 
-export function getLocalizedMortgageOffers(lang: Language): MortgageOfferItem[] {
-  if (lang !== 'de') return MORTGAGE_BANK_OFFERS;
-  const deMap: Record<string, Partial<MortgageOfferItem>> = {
-    'm2m-2160': {
-      name: 'Bank Pekao - Wohnungsbaudarlehen',
-      margin: 'ab 1.84%',
-      ltvMax: 'bis 90% LTV',
-      badge: 'Niedrigste Marge',
-      features: [
-        'Eigenkapital bereits ab 10% (bis 90% LTV)',
-        '0 PLN Abschlussgebühr mit Bankkonto',
-        'Lange Laufzeit bis zu 30 Jahren',
-        'Sollzinsbindung garantiert für 5 Jahre'
-      ]
-    },
-    'm2m-2374': {
-      name: 'Bank Millennium - Hypothekendarlehen',
-      margin: 'ab 1.95%',
-      commission: '0 PLN',
-      ltvMax: 'bis 90% LTV',
-      badge: '0 PLN Gebühr',
-      features: [
-        '0 PLN Startgebühr und keine Bearbeitungskosten',
-        'Kostenlose Ratenpause einmal pro Jahr',
-        'Vorzeitige Rückzahlung oder Sondertilgung kostenlos',
-        'Finanzierung bis zu 35 Jahren'
-      ]
-    },
-    'm2m-3042': {
-      name: 'VeloBank - Hypothekendarlehen VeloDom',
-      margin: 'ab 1.79%',
-      ltvMax: 'bis 90% LTV',
-      badge: 'Bonus bis 5000 PLN',
-      features: [
-        '5 Jahre Zinsbindung garantiert',
-        'Gutschein bis 5000 PLN für Media Expert oder Agata Meble',
-        '0% Abschlussgebühr für die Kreditvergabe',
-        'Schnelle digitale Kreditentscheidung'
-      ]
-    },
-    'm2m-3043': {
-      name: 'VeloBank - VeloDom für Fachkräfte',
-      margin: 'ab 1.75%',
-      ltvMax: 'bis 90% LTV',
-      badge: 'Für Spezialisten',
-      features: [
-        'Speziell für IT, Ärzte, Juristen und Architekten',
-        'Vereinfachte Einkommensprüfung per Erklärung',
-        '5000 PLN Bonus für die Wohneinrichtung',
-        'Priorisierte Antragsbearbeitung'
-      ]
-    },
-    'm2m-3044': {
-      name: 'VeloBank - VeloDom Umschuldung',
-      margin: 'ab 1.80%',
-      commission: '0 PLN',
-      ltvMax: 'bis 90% LTV',
-      badge: 'Umschuldung',
-      features: [
-        'Teure Hypothek von einer anderen Bank übertragen',
-        'Monatsrate durch niedrigeren Effektivzins senken',
-        '0 PLN Gebühr für den Umschuldungsprozess',
-        'Zusätzlicher Betrag für Renovierung möglich'
-      ]
-    },
-    'm2m-3166': {
-      name: 'Bank Millennium - Öko-Hypothekendarlehen',
-      margin: 'ab 1.69%',
-      commission: '0 PLN',
-      ltvMax: 'bis 90% LTV',
-      badge: 'Öko-Rabatt -0.5%',
-      features: [
-        'Margenrabatt für energieeffiziente Immobilien (Klasse A/B)',
-        '0 PLN Bearbeitungsgebühr',
-        'Kostenlose Online-Immobilienbewertung',
-        'Öko-Bonus zur Senkung der Gesamtkosten'
-      ]
-    }
+function mapCatalogMortgageOffer(offer: CatalogOffer): MortgageOfferItem {
+  const params = offer.params || {};
+  const entries = Object.entries(params);
+  const findParam = (pattern: RegExp): string | null => {
+    const found = entries.find(([k]) => pattern.test(k.toLowerCase()));
+    return found ? found[1] : null;
   };
-  return MORTGAGE_BANK_OFFERS.map((o) => ({ ...o, ...(deMap[o.id] || {}) }));
+  const rrso = findParam(/rrso/);
+  const margin = findParam(/marż|marz/);
+  const commission = findParam(/prowiz/);
+  const bankName = offer.name.split('–')[0]?.split('-')[0]?.trim() || offer.name;
+
+  return {
+    id: offer.id,
+    name: offer.name,
+    bankName,
+    rate: parseNumericRate(rrso),
+    rrso,
+    margin,
+    commission,
+    features: Array.isArray(offer.features) ? offer.features : [],
+    sourceLabel: offer.sourceLabel,
+    lastSyncedAt: offer.lastSyncedAt || offer.lastCheckedDate,
+    freshnessStatus: offer.freshnessStatus,
+    url: `/api/go?offerId=${encodeURIComponent(offer.id)}&source=mortgage`,
+  };
 }
 
 import { recordCalculationVisit } from '../lib/userSessionState';
@@ -626,14 +466,40 @@ export function MortgageSimulator() {
     if (cleanId) {
       return `/api/go?offerId=${encodeURIComponent(cleanId)}&source=mortgage`;
     }
-    const rawUrl = directUrl?.trim();
-    if (rawUrl && (/^https?:\/\//i.test(rawUrl) || rawUrl.startsWith('/api/go'))) {
-      return rawUrl;
-    }
-    return '/api/go?offerId=m2m-2160&source=mortgage';
+    return '#';
   };
 
-  const localizedBankOffers = useMemo(() => getLocalizedMortgageOffers(language), [language]);
+  const [catalogMortgageOffers, setCatalogMortgageOffers] = useState<MortgageOfferItem[]>([]);
+  const [mortgageCatalogLoading, setMortgageCatalogLoading] = useState(true);
+  const [mortgageCatalogError, setMortgageCatalogError] = useState<string | null>(null);
+  const [mortgageLastSyncedAt, setMortgageLastSyncedAt] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    fetchOfferCatalog({ category: 'kredyty-hipoteczne' })
+      .then((res) => {
+        if (!mounted) return;
+        setCatalogMortgageOffers(res.offers.map(mapCatalogMortgageOffer));
+        setMortgageLastSyncedAt(res.lastSyncedAt);
+        if (res.syncStatus === 'error' && res.offers.length === 0) {
+          setMortgageCatalogError(res.lastError);
+        }
+      })
+      .catch((err) => {
+        if (mounted) {
+          setCatalogMortgageOffers([]);
+          setMortgageCatalogError(err instanceof Error ? err.message : 'Błąd połączenia');
+        }
+      })
+      .finally(() => {
+        if (mounted) setMortgageCatalogLoading(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const localizedBankOffers = catalogMortgageOffers;
 
   return (
     <div className="flex flex-col gap-6 w-full pb-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
@@ -1037,89 +903,137 @@ export function MortgageSimulator() {
           </div>
         </div>
 
+        {mortgageCatalogLoading ? (
+          <div className="rf-panel p-8 text-center text-sm text-[#A8B8D8]">
+            {tr('Pobieranie aktualnych ofert hipotecznych z katalogu...', 'Aktuelle Hypothekenangebote werden geladen...')}
+          </div>
+        ) : localizedBankOffers.length === 0 ? (
+          <div className="rf-panel p-8 text-center space-y-2">
+            <p className="text-sm font-bold text-white">
+              {tr('Brak aktywnych ofert hipotecznych w aktualnym katalogu', 'Keine aktiven Hypothekenangebote im aktuellen Katalog')}
+            </p>
+            <p className="text-xs text-[#A8B8D8] max-w-xl mx-auto">
+              {mortgageCatalogError
+                ? tr(
+                    `Nie udało się pobrać katalogu Tomasz Money (${mortgageCatalogError}). Nie wyświetlamy niezweryfikowanych stawek zastępczych.`,
+                    `Der Tomasz-Money-Katalog konnte nicht geladen werden (${mortgageCatalogError}). Es werden keine statischen Ersatzsätze angezeigt.`
+                  )
+                : tr(
+                    'Kalkulator raty działa normalnie powyżej. W katalogu źródłowym brak obecnie aktywnych kampanii hipotecznych.',
+                    'Der Ratenrechner oben funktioniert regulär. Im Quellkatalog sind aktuell keine aktiven Hypothekenkampagnen vorhanden.'
+                  )}
+            </p>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {localizedBankOffers.map((bankOffer) => {
-            const offerMonthly = calculateOfferMonthlyPayment(bankOffer.rate);
-            const isCurrentSelectedRate = Math.abs(interestRate - bankOffer.rate) < 0.05;
+            const offerMonthly = bankOffer.rate !== null ? calculateOfferMonthlyPayment(bankOffer.rate) : null;
+            const isCurrentSelectedRate = bankOffer.rate !== null && Math.abs(interestRate - bankOffer.rate) < 0.05;
+            const isStale = bankOffer.freshnessStatus === 'stale' || bankOffer.freshnessStatus === 'unknown';
+            const syncDate = bankOffer.lastSyncedAt || mortgageLastSyncedAt;
+            const formattedSync = syncDate ? syncDate.slice(0, 16).replace('T', ' ') : null;
 
             return (
               <div 
                 key={bankOffer.id}
                 className={`relative rounded-2xl p-5 flex flex-col justify-between transition-all duration-300 border ${
                   isCurrentSelectedRate
-                    ? 'bg-gradient-to-b from-[#1c1822] to-[#121218] border-[#DC143C] shadow-lg shadow-[#DC143C]/20'
-                    : 'bg-[#14141a] border-white/[0.08] hover:border-white/20'
+                    ? 'bg-[#0B1733] border-[#22D3EE] shadow-lg shadow-[#22D3EE]/15'
+                    : 'bg-[#0B1733]/90 border-white/[0.08] hover:border-white/20'
                 }`}
               >
                 <div>
                   <div className="flex items-start justify-between gap-2 mb-3">
-                    <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                      {bankOffer.badge}
+                    <span className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-lg border ${
+                      isStale
+                        ? 'bg-amber-500/15 text-amber-200 border-amber-400/25'
+                        : 'bg-[#39FF88]/10 text-[#39FF88] border-[#39FF88]/30'
+                    }`}>
+                      {isStale
+                        ? tr('Wymaga weryfikacji', 'Prüfung erforderlich')
+                        : tr('Z katalogu', 'Aus dem Katalog')}
                     </span>
-                    <span className="text-[11px] font-bold text-zinc-400">
+                    <span className="text-[11px] font-semibold text-[#A8B8D8]">
                       {bankOffer.bankName}
                     </span>
                   </div>
 
-                  <h4 className="text-base font-black text-white leading-snug mb-3">
+                  <h4 className="text-base font-bold text-white leading-snug mb-3">
                     {bankOffer.name}
                   </h4>
 
-                  {/* Wyliczona rata dla tego banku */}
-                  <div className="p-3.5 rounded-xl bg-black/40 border border-white/[0.06] mb-4">
-                    <span className="text-[9px] uppercase font-bold tracking-widest text-zinc-400 block mb-0.5">
-                      {tr('Szacowana rata miesięczna', 'Geschätzte Monatsrate')}
+                  <div className="p-3.5 rounded-xl bg-[#060D1F]/70 border border-white/[0.06] mb-4">
+                    <span className="text-[10px] font-semibold text-[#94A8CC] block mb-0.5">
+                      {offerMonthly !== null
+                        ? tr('Szacowana rata dla RRSO z katalogu', 'Geschätzte Rate laut Katalog-RRSO')
+                        : tr('Parametry z katalogu źródłowego', 'Parameter aus dem Quellkatalog')}
                     </span>
-                    <div className="flex items-baseline gap-1.5">
-                      <span className="text-2xl font-black text-white font-mono">
-                        {Math.round(offerMonthly).toLocaleString(locale)}
-                      </span>
-                      <span className="text-xs font-bold text-zinc-400">{tr('zł / mc', 'PLN / Monat')}</span>
-                    </div>
-                    <div className="flex items-center justify-between mt-2 pt-2 border-t border-white/5 text-[11px] text-zinc-400">
-                      <span>{tr('RRSO', 'Effektivzins')}: <strong className="text-white font-mono">{bankOffer.rrso}</strong></span>
-                      <span>{tr('Marża', 'Marge')}: <strong className="text-white font-mono">{bankOffer.margin}</strong></span>
-                      <span>{tr('Prowizja', 'Gebühr')}: <strong className="text-emerald-400 font-mono">{bankOffer.commission}</strong></span>
+                    {offerMonthly !== null ? (
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="text-2xl font-extrabold text-white font-mono">
+                          {Math.round(offerMonthly).toLocaleString(locale)}
+                        </span>
+                        <span className="text-xs font-semibold text-[#94A8CC]">{tr('zł / mc', 'PLN / Monat')}</span>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-[#A8B8D8]">
+                        {tr('Brak RRSO w katalogu — użyj suwaka powyżej', 'Kein Effektivzins im Katalog – Schieberegler oben nutzen')}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap items-center justify-between gap-2 mt-2 pt-2 border-t border-white/5 text-[11px] text-[#94A8CC]">
+                      <span>{tr('RRSO', 'Eff. Zins')}: <strong className="text-white font-mono">{bankOffer.rrso || '—'}</strong></span>
+                      <span>{tr('Marża', 'Marge')}: <strong className="text-white font-mono">{bankOffer.margin || '—'}</strong></span>
+                      <span>{tr('Prowizja', 'Gebühr')}: <strong className="text-white font-mono">{bankOffer.commission || '—'}</strong></span>
                     </div>
                   </div>
 
-                  {/* Cechy */}
-                  <ul className="space-y-1.5 mb-5 text-xs text-zinc-300">
-                    {bankOffer.features.slice(0, 3).map((f, i) => (
-                      <li key={i} className="flex items-start gap-1.5">
-                        <CheckCircle2 size={13} className="text-[#DC143C] shrink-0 mt-0.5" />
-                        <span className="leading-snug text-zinc-300 text-[11px]">{f}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  {bankOffer.features.length > 0 && (
+                    <ul className="space-y-1.5 mb-4 text-xs text-[#C7D4EE]">
+                      {bankOffer.features.slice(0, 3).map((f, i) => (
+                        <li key={i} className="flex items-start gap-1.5">
+                          <CheckCircle2 size={13} className="text-[#39FF88] shrink-0 mt-0.5" />
+                          <span className="leading-snug text-[11px]">{f}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  <p className="text-[10px] text-[#94A8CC] leading-relaxed mb-4">
+                    {formattedSync
+                      ? tr(`Synchronizacja: ${formattedSync} · `, `Sync: ${formattedSync} · `)
+                      : ''}
+                    {tr(AFFILIATE_DISCLOSURE.shortPl, AFFILIATE_DISCLOSURE.shortDe)}
+                  </p>
                 </div>
 
                 <div className="space-y-2 pt-3 border-t border-white/[0.06]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setInterestRate(bankOffer.rate);
-                      window.scrollTo({ top: 120, behavior: 'smooth' });
-                    }}
-                    className={`w-full py-2 px-3 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
-                      isCurrentSelectedRate
-                        ? 'bg-[#DC143C]/20 text-white border border-[#DC143C]/40'
-                        : 'bg-white/5 text-zinc-400 hover:text-white hover:bg-white/10 border border-white/5'
-                    }`}
-                  >
-                    {isCurrentSelectedRate
-                      ? tr("✓ Aktywna w symulatorze", "✓ Im Rechner aktiv")
-                      : tr("Symuluj z tą marżą", "Mit dieser Marge simulieren")}
-                  </button>
+                  {bankOffer.rate !== null && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setInterestRate(bankOffer.rate!);
+                        window.scrollTo({ top: 120, behavior: 'smooth' });
+                      }}
+                      className={`w-full py-2 px-3 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
+                        isCurrentSelectedRate
+                          ? 'bg-[#22D3EE]/20 text-[#22D3EE] border border-[#22D3EE]/40'
+                          : 'bg-white/5 text-[#C7D4EE] hover:text-white hover:bg-white/10 border border-white/10'
+                      }`}
+                    >
+                      {isCurrentSelectedRate
+                        ? tr("✓ Aktywna w symulatorze", "✓ Im Rechner aktiv")
+                        : tr("Symuluj z tą stawką", "Mit diesem Satz simulieren")}
+                    </button>
+                  )}
 
                   <a
                     href={getMortgageOfferHref(bankOffer.id, bankOffer.url)}
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={(e) => e.stopPropagation()}
-                    className="w-full py-3 px-4 rounded-xl bg-[#DC143C] hover:bg-[#b01030] text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-md shadow-[#DC143C]/20 transition-all cursor-pointer active:scale-95 text-center"
+                    className="rf-btn-primary w-full py-2.5 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer text-center"
                   >
-                    <span>{tr('Złóż wniosek w banku', 'Bei der Bank beantragen')}</span>
+                    <span>{tr('Sprawdź warunki w banku', 'Konditionen bei der Bank prüfen')}</span>
                     <ArrowRight size={14} />
                   </a>
                 </div>
@@ -1127,6 +1041,7 @@ export function MortgageSimulator() {
             );
           })}
         </div>
+        )}
       </div>
 
       {showSavedComparison && savedSimulation && (

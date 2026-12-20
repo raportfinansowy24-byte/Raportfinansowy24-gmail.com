@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { m2mService, M2MOffer } from '../services/m2m.service';
+import type { M2MOffer } from '../services/m2m.service';
 import { Zap, Gift, Briefcase, ShieldPlus, CreditCard, Shield, X, HelpCircle, Home, Car, Coins, Banknote, Wallet, Landmark, Clock, Calendar, Coffee, ThumbsUp, Minus, ThumbsDown, ArrowLeft, ArrowRight, PiggyBank, XCircle, Building2, ChevronDown, ChevronUp, TrendingUp, Download, Bookmark, ArrowLeftRight, FileText, ShieldAlert, CheckCircle2, Percent, SlidersHorizontal } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import { getAiRecommendedOffers, Offer } from '../services/aiOfferService';
@@ -1015,7 +1015,7 @@ export function LoanCalculator() {
     if (rawUrl && (/^https?:\/\//i.test(rawUrl) || rawUrl.startsWith('/api/go'))) {
       return rawUrl.startsWith('/api/go') ? buildTrackedPath(rawUrl, attribution) : rawUrl;
     }
-    return buildTrackedPath(`/api/go?offerId=revolut-standard&source=${encodeURIComponent(sourceTag || 'loan')}`, attribution);
+    return '#';
   };
 
   const submitQuiz = async (finalData: Record<string, any>) => {

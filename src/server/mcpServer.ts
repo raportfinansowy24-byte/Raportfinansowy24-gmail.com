@@ -180,27 +180,31 @@ export async function handleMcpJsonRpc(req: Request, res: Response) {
         }
 
         case "get_affiliate_routes": {
-          const routes = [
-            { id: "m2m-2160", name: "Bank Pekao - Kredyt mieszkaniowy", category: "mortgage", targetUrl: "https://tmlead.pl/redirect/388900_2160" },
-            { id: "m2m-2374", name: "Bank Millennium - Kredyt hipoteczny", category: "mortgage", targetUrl: "https://tmlead.pl/redirect/388900_2374" },
-            { id: "m2m-3042", name: "VeloBank - Kredyt hipoteczny VeloDom", category: "mortgage", targetUrl: "https://tmlead.pl/redirect/388900_3042" },
-            { id: "m2m-3043", name: "VeloBank - VeloDom dla Profesjonalistów", category: "mortgage", targetUrl: "https://tmlead.pl/redirect/388900_3043" },
-            { id: "m2m-3044", name: "VeloBank - VeloDom z Refinansowaniem", category: "mortgage", targetUrl: "https://tmlead.pl/redirect/388900_3044" },
-            { id: "m2m-3166", name: "Bank Millennium - Eko Kredyt Hipoteczny", category: "mortgage", targetUrl: "https://tmlead.pl/redirect/388900_3166" },
-            { id: "revolut-standard", name: "Revolut – Nowoczesne Konto", category: "accounts", targetUrl: "https://revolut.com/referral/?referral-code=tomasz52u!APR1-26-AR&geo-redirect" },
-            { id: "mbank-ekonto", name: "eKonto do usług – mBank", category: "accounts", targetUrl: "https://tmlead.pl/redirect/388900_1498" },
-            { id: "pekao-przekorzystne", name: "Konto Przekorzystne – Pekao S.A.", category: "accounts", targetUrl: "https://tmlead.pl/redirect/388900_1134" },
-            { id: "pko-konto-za-zero", name: "PKO Konto za Zero – PKO BP", category: "accounts", targetUrl: "https://tmlead.pl/redirect/388900_3055" },
-            { id: "velobank-konto", name: "VeloKonto – VeloBank", category: "accounts", targetUrl: "https://tmlead.pl/redirect/388900_2654" },
-            { id: "millennium-360", name: "Millennium 360° – Millennium", category: "accounts", targetUrl: "https://tmlead.pl/redirect/388900_2402" },
-            { id: "alior-konto", name: "Alior Konto – Alior Bank", category: "accounts", targetUrl: "https://tmlead.pl/redirect/388900_2861" }
-          ];
+          const allOffers = await getLiveOffers();
+          const requestedCategory = typeof args.category === "string" ? args.category.trim().toLowerCase() : "all";
+          const categoryAliases: Record<string, string[]> = {
+            mortgage: ["kredyty-hipoteczne"],
+            accounts: ["konta-osobiste", "konta-dla-firm"],
+          };
+          const targetCategories = categoryAliases[requestedCategory] || (requestedCategory !== "all" ? [requestedCategory] : null);
+          const filtered = targetCategories
+            ? allOffers.filter((o) =>
+                targetCategories.includes(o.category) ||
+                (Array.isArray(o.categories) && o.categories.some((c) => targetCategories.includes(c)))
+              )
+            : allOffers;
 
-          const filtered = args.category && args.category !== "all"
-            ? routes.filter(r => r.category === args.category)
-            : routes;
+          const routes = filtered.map((o) => ({
+            id: o.id,
+            name: o.name,
+            category: o.category,
+            targetUrl: o.url,
+            lastSyncedAt: o.lastSyncedAt || null,
+            freshnessStatus: o.freshnessStatus || "unknown",
+            sourceLabel: o.sourceLabel || null,
+          }));
 
-          resultText = JSON.stringify({ total: filtered.length, routes: filtered }, null, 2);
+          resultText = JSON.stringify({ total: routes.length, routes }, null, 2);
           break;
         }
 

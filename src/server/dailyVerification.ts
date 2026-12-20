@@ -1,6 +1,11 @@
 import fs from 'fs';
 import path from 'path';
-import { getLiveOffers, routeOffer } from './router.js';
+import {
+  OFFER_STALE_THRESHOLD_MS,
+  getCatalogSnapshot,
+  isAllowedPartnerUrl,
+  routeOffer,
+} from './router.js';
 import { getClicks } from './tracker.js';
 
 export interface OfferVerificationEntry {
@@ -9,11 +14,11 @@ export interface OfferVerificationEntry {
   httpStatus: number;
   verifiedAt: string;
   verifiedDate: string; // YYYY-MM-DD w strefie Europe/Warsaw
+  error?: string;
 }
 
 const DATA_DIR = path.resolve(process.cwd(), '.data');
 const VERIFICATION_FILE = path.join(DATA_DIR, 'daily-verification.json');
-const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
 const verificationCache = new Map<string, OfferVerificationEntry>();
 
@@ -79,7 +84,9 @@ function saveVerificationCache(): void {
     for (const [k, v] of verificationCache.entries()) {
       obj[k] = v;
     }
-    fs.writeFileSync(VERIFICATION_FILE, JSON.stringify(obj, null, 2), 'utf-8');
+    const tmpPath = `${VERIFICATION_FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(obj, null, 2), 'utf-8');
+    fs.renameSync(tmpPath, VERIFICATION_FILE);
   } catch {
     // non-fatal
   }
@@ -87,7 +94,12 @@ function saveVerificationCache(): void {
 
 loadVerificationCache();
 
-async function probeOfferUrlStatus(targetUrl: string): Promise<{ active: boolean; httpStatus: number }> {
+async function probeOfferUrlStatus(
+  targetUrl: string
+): Promise<{ active: boolean; httpStatus: number; error?: string }> {
+  if (!isAllowedPartnerUrl(targetUrl)) {
+    return { active: false, httpStatus: 0, error: 'disallowed_host' };
+  }
   try {
     const res = await fetch(targetUrl, {
       method: 'GET',
@@ -99,15 +111,20 @@ async function probeOfferUrlStatus(targetUrl: string): Promise<{ active: boolean
     });
     const active = res.status >= 200 && res.status < 400;
     return { active, httpStatus: res.status };
-  } catch {
-    return { active: true, httpStatus: 0 };
+  } catch (err) {
+    // Nie udajemy, że kampania jest aktywna przy błędzie sieci!
+    return {
+      active: false,
+      httpStatus: 0,
+      error: err instanceof Error ? err.message : 'network_error',
+    };
   }
 }
 
 export async function getDailyOfferStatus(offerId?: string) {
   const todayKey = getWarsawDateKey();
   const nowIso = new Date().toISOString();
-  const allOffers = await getLiveOffers();
+  const snapshot = getCatalogSnapshot();
 
   let entry: OfferVerificationEntry | null = null;
   if (offerId && offerId.trim()) {
@@ -116,12 +133,12 @@ export async function getDailyOfferStatus(offerId?: string) {
     const isFresh =
       cached &&
       cached.verifiedDate === todayKey &&
-      Date.now() - new Date(cached.verifiedAt).getTime() < ONE_DAY_MS;
+      Date.now() - new Date(cached.verifiedAt).getTime() < OFFER_STALE_THRESHOLD_MS;
 
     if (isFresh) {
       entry = cached;
     } else {
-      const matched = allOffers.find((o) => o.id === cleanId) || (await routeOffer(cleanId));
+      const matched = snapshot.offers.find((o) => o.id === cleanId) || (await routeOffer(cleanId));
       if (matched?.url) {
         const probe = await probeOfferUrlStatus(matched.url);
         entry = {
@@ -130,6 +147,7 @@ export async function getDailyOfferStatus(offerId?: string) {
           httpStatus: probe.httpStatus,
           verifiedAt: nowIso,
           verifiedDate: todayKey,
+          error: probe.error,
         };
         verificationCache.set(cleanId, entry);
         saveVerificationCache();
@@ -137,10 +155,13 @@ export async function getDailyOfferStatus(offerId?: string) {
     }
   }
 
-  // Real click counts recorded by tracker.ts today in Warsaw timezone
+  // Rzeczywiste statystyki z tracker.ts (rozdzielone kliknięcia, zatwierdzone akcje i potwierdzone prowizje)
   const clicks = getClicks();
   let totalClicksToday = 0;
   let offerClicksToday = 0;
+  let approvedActionsToday = 0;
+  let confirmedProvisionsToday = 0;
+
   for (const click of clicks) {
     const clickDate = getWarsawDateKey(new Date(click.created_at));
     if (clickDate === todayKey) {
@@ -148,23 +169,37 @@ export async function getDailyOfferStatus(offerId?: string) {
       if (offerId && click.offer_id === offerId.trim()) {
         offerClicksToday += 1;
       }
+      if (click.status === 'approved') {
+        approvedActionsToday += 1;
+      } else if (click.status === 'conversion') {
+        approvedActionsToday += 1;
+        confirmedProvisionsToday += 1;
+      }
     }
   }
 
-  const verifiedAt = entry?.verifiedAt || nowIso;
-  const nextRefreshAt = new Date(new Date(verifiedAt).getTime() + ONE_DAY_MS).toISOString();
+  const verifiedAt = entry?.verifiedAt || snapshot.lastSyncedAt || null;
+  const nextRefreshAt = verifiedAt
+    ? new Date(new Date(verifiedAt).getTime() + OFFER_STALE_THRESHOLD_MS).toISOString()
+    : null;
 
   return {
-    offerId: offerId || null,
-    campaignActive: entry ? entry.campaignActive : true,
-    httpStatus: entry?.httpStatus ?? 200,
+    offerId: offerId?.trim() || null,
+    campaignActive: entry ? entry.campaignActive : null,
+    httpStatus: entry ? entry.httpStatus : null,
+    verificationError: entry?.error || null,
     verifiedAt,
-    verifiedDateDisplay: formatWarsawDisplayDate(verifiedAt),
-    verifiedTimeDisplay: formatWarsawDisplayTime(verifiedAt),
+    verifiedDateDisplay: verifiedAt ? formatWarsawDisplayDate(verifiedAt) : null,
+    verifiedTimeDisplay: verifiedAt ? formatWarsawDisplayTime(verifiedAt) : null,
     nextRefreshAt,
-    refreshCycleLabel: 'Odświeżane co 24h',
-    catalogTotalOffers: allOffers.length,
+    refreshCycleLabel: 'Weryfikacja co 24h',
+    catalogTotalOffers: snapshot.offers.length,
+    catalogLastSyncedAt: snapshot.lastSyncedAt,
+    catalogSyncStatus: snapshot.syncStatus,
+    catalogFreshnessStatus: snapshot.freshnessStatus,
     offerClicksToday,
     totalClicksToday,
+    approvedActionsToday,
+    confirmedProvisionsToday,
   };
 }

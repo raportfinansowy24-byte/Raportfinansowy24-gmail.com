@@ -1,4 +1,5 @@
 import * as cheerio from "cheerio";
+import crypto from "crypto";
 
 export const OFFER_CATEGORIES = [
   "kredyty-gotowkowe",
@@ -15,175 +16,590 @@ export const OFFER_CATEGORIES = [
   "ubezpieczenia-ac-oc",
   "pozostale-ubezpieczenia",
   "konta-dla-firm",
-  "kredyty-dla-firm"
+  "kredyty-dla-firm",
 ] as const;
 
-const categories = OFFER_CATEGORIES;
+export type OfferCategory = (typeof OFFER_CATEGORIES)[number];
+
+export const PASAZ_HOST = "toomasz-money.oferty-kredytowe.pl";
+export const PASAZ_ORIGIN = `https://${PASAZ_HOST}`;
+export const PASAZ_SOURCE_LABEL = "Tomasz Money (toomasz-money.oferty-kredytowe.pl)";
+
+/** Hosty dozwolone dla linków partnerskich z pasażu Tomasz Money. */
+export const TRUSTED_PARTNER_HOSTS = [
+  "tmlead.pl",
+  "oferty-kredytowe.pl",
+  "money2money.pl",
+  "m2m.pl",
+] as const;
+
+/** Jedyny centralny próg nieaktualności danych ofertowych (24 godziny). */
+export const OFFER_STALE_THRESHOLD_MS = 24 * 60 * 60 * 1000;
+
+/** Limity bezpieczeństwa dla zapytań do pasażu. */
+export const FETCH_TIMEOUT_MS = 10_000;
+export const MAX_RESPONSE_BYTES = 2 * 1024 * 1024; // 2 MB
+
+export type OfferSyncStatus = "synced" | "error" | "never";
+export type OfferFreshnessStatus = "fresh" | "stale" | "unknown";
 
 export interface ScrapedOffer {
   id: string;
   name: string;
   url: string;
-  category: string;
-  categories?: string[];
+  category: OfferCategory;
+  categories: OfferCategory[];
   features?: string[];
   params?: Record<string, string>;
-  comment?: string;
+  description?: string;
+  sourceUrl: string;
+  sourceLabel: string;
+  isAffiliate: true;
+  lastSeenAt: string;
+  lastSyncedAt: string;
+  syncStatus: OfferSyncStatus;
+  promoEndsAt?: string;
 }
 
-function generateContextualComment(category: string, name: string, features: string[]): string {
-  const nameLower = name.toLowerCase();
-  const featsAll = features.join(' ').toLowerCase();
-
-  if (category === 'konta-osobiste' || category === 'konta-dla-firm') {
-    if (nameLower.includes('student') || nameLower.includes('młod') || featsAll.includes('student')) return "Dla studentów";
-    if (featsAll.includes('premi') || featsAll.includes('bonus')) return "Wysoka premia";
-    if (featsAll.includes('darm') || featsAll.includes('0 zł')) return "Konto 0 zł";
-    if (category === 'konta-dla-firm') return "Dla biznesu";
-    return "Top wybór";
-  }
-
-  if (category === 'chwilowki' || category === 'pozyczki' || category === 'pozyczki-bankowe-online') {
-    if (nameLower.includes('bez') || featsAll.includes('bik') || featsAll.includes('krd') || featsAll.includes('bez zaświadczeń')) return "Lepsza szansa (BIK)";
-    if (featsAll.includes('0%') || featsAll.includes('za darmo') || nameLower.includes('darmo')) return "Pierwsza za darmo";
-    if (featsAll.includes('minut') || featsAll.includes('szyb') || featsAll.includes('od ręki')) return "Błyskawiczna wypłata";
-    return "Minimum formalności";
-  }
-
-  if (category.includes('kredyt')) {
-    if (category === 'kredyty-hipoteczne') return "Na własne M";
-    if (category === 'kredyty-konsolidacyjne') return "Jedna rata";
-    if (featsAll.includes('konsolid') || nameLower.includes('konsolid')) return "Jedna rata";
-    if (featsAll.includes('online')) return "W 100% online";
-    return "Top wybór";
-  }
-
-  if (category.includes('oszczednosci') || category.includes('lokat')) {
-    return "Pewny zysk";
-  }
-
-  return "Sprawdzona oferta";
+export interface ScrapeStats {
+  fetched: number;
+  skipped: number;
+  duplicated: number;
+  errors: number;
+  categoriesProcessed: number;
+  categoriesFailed: number;
 }
 
-export async function fetchOffersFromPanel(): Promise<ScrapedOffer[]> {
-  const offersMap = new Map<string, ScrapedOffer>();
-  
-  console.log("[Scraper] Rozpoczynam pobieranie ofert z API toomasz-money.oferty-kredytowe.pl...");
+export interface CategoryError {
+  category: string;
+  stage: "category_page" | "data_key" | "api_fetch" | "json_parse" | "extra_feed";
+  message: string;
+  httpStatus?: number;
+}
 
-  for (const cat of categories) {
-    try {
-      // Krok 1: Pobierz stronę kategorii, aby znaleźć poprawny klucz API (data-key)
-      const pageUrl = `https://toomasz-money.oferty-kredytowe.pl/${cat}`;
-      const pageRes = await fetch(pageUrl);
-      
-      if (!pageRes.ok) {
-        console.warn(`[Scraper] Błąd pobierania strony kategorii ${cat}: ${pageRes.status}`);
-        continue;
-      }
-      
-      const pageHtml = await pageRes.text();
-      const $page = cheerio.load(pageHtml);
-      const dataKey = $page('#category-campaigns').attr('data-key');
-      
-      if (!dataKey) {
-        console.warn(`[Scraper] Nie znaleziono data-key dla kategorii ${cat}`);
-        continue;
-      }
+export interface ScrapePanelResult {
+  offers: ScrapedOffer[];
+  stats: ScrapeStats;
+  categoryErrors: CategoryError[];
+  completedAt: string;
+}
 
-      // Krok 2: Pobierz oferty z endpointu API używając dataKey
-      const apiUrl = `https://toomasz-money.oferty-kredytowe.pl/get-category-campaigns/${dataKey}`;
-      const apiRes = await fetch(apiUrl);
-      
-      if (!apiRes.ok) {
-        console.warn(`[Scraper] Błąd pobierania API dla ${dataKey}: ${apiRes.status}`);
-        continue;
-      }
-      
-      let json;
-      try {
-        json = await apiRes.json();
-      } catch (e) {
-        console.warn(`[Scraper] Błąd parsowania JSON dla ${cat}:`, e);
-        continue;
-      }
+export interface FetchPanelOptions {
+  fetchImpl?: typeof fetch;
+  nowIso?: string;
+  categories?: readonly string[];
+  timeoutMs?: number;
+  maxResponseBytes?: number;
+  includePromotedAndNew?: boolean;
+}
 
-      if (!Array.isArray(json)) {
-        console.log(`[Scraper] Kategoria ${cat} (${dataKey}) nie zwróciła tablicy JSON.`);
-        continue;
-      }
+const DATA_KEY_PATTERN = /^[a-zA-Z0-9_-]{1,120}$/;
+const ALLOWED_CATEGORY_SET = new Set<string>(OFFER_CATEGORIES);
 
-      console.log(`[Scraper] Kategoria ${cat} (${dataKey}): otrzymano ${json.length} elementów.`);
+function isPrivateOrLocalHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase().trim();
+  if (!host || host === "localhost" || host.endsWith(".local")) return true;
+  if (host === "::1" || host === "[::1]") return true;
+  // IPv4 literal check (reject raw IP targets)
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return true;
+  // IPv6 literal check
+  if (host.includes(":") || host.startsWith("[")) return true;
+  return false;
+}
 
-      json.forEach((htmlString) => {
-        const $ = cheerio.load(htmlString);
-        
-        // Szukamy nazwy w tekście linku lub w atrybucie data-title przycisku
-        let name = $('.product__name a').text().trim();
-        if (!name) {
-          name = $('.product__legal').attr('data-title')?.trim() || '';
-        }
-        
-        const link = $('a[data-href]').first().attr('data-href');
+export function isHostInAllowlist(hostname: string, allowlist: readonly string[]): boolean {
+  const normalized = hostname.toLowerCase().trim();
+  if (isPrivateOrLocalHostname(normalized)) return false;
+  return allowlist.some((allowed) => {
+    const clean = allowed.toLowerCase().trim();
+    return normalized === clean || normalized.endsWith(`.${clean}`);
+  });
+}
 
-        // Ekstrakcja dodatkowych parametrów
-        const features: string[] = [];
-        $('.product__features li').each((_, el) => {
-          features.push($(el).text().trim());
-        });
+export function isAllowedPasazUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return false;
+    if (parsed.username || parsed.password) return false;
+    if (parsed.port && parsed.port !== "443") return false;
+    return parsed.hostname.toLowerCase() === PASAZ_HOST;
+  } catch {
+    return false;
+  }
+}
 
-        // Ekstrakcja RRSO i innych parametrów z tabeli parametrów
-        const params: Record<string, string> = {};
-        $('.product__params .param').each((_, el) => {
-          const label = $(el).find('.param__label').text().trim().toLowerCase();
-          const value = $(el).find('.param__value').text().trim();
-          if (label && value) params[label] = value;
-        });
+export function isAllowedPartnerUrl(
+  rawUrl: string,
+  extraAllowedHosts: readonly string[] = []
+): boolean {
+  if (!rawUrl || typeof rawUrl !== "string") return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
+    if (parsed.username || parsed.password) return false;
+    const allowlist = [...TRUSTED_PARTNER_HOSTS, ...extraAllowedHosts];
+    return isHostInAllowlist(parsed.hostname, allowlist);
+  } catch {
+    return false;
+  }
+}
 
-        if (name && link) {
-          // Deterministyczny, stały identyfikator oparty WYŁĄCZNIE o ID kampanii M2M
-          const campaignMatch = link.match(/redirect\/[0-9]+_([a-zA-Z0-9]+)/);
-          const campaignId = campaignMatch ? campaignMatch[1] : '';
-          
-          if (!campaignId) {
-            console.warn(`[Scraper] Pominięto ofertę "${name}" z powodu braku rozpoznawalnego ID kampanii w linku: ${link}`);
-            return;
-          }
+export function normalizeCategory(rawCategory: string): OfferCategory | null {
+  const normalized = String(rawCategory || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "-");
+  if (ALLOWED_CATEGORY_SET.has(normalized)) {
+    return normalized as OfferCategory;
+  }
+  return null;
+}
 
-          const id = `m2m-${campaignId}`;
+export function sanitizePlainText(raw: string | undefined | null): string {
+  if (!raw) return "";
+  return String(raw)
+    .replace(/[\u0000-\u001F\u007F]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
-          if (offersMap.has(id)) {
-            // Jeśli kampania występuje w wielu kategoriach, aktualizujemy listę kategorii
-            const existing = offersMap.get(id)!;
-            if (existing.categories && !existing.categories.includes(cat)) {
-              existing.categories.push(cat);
-            }
-            // Uzupełnij ewentualne brakujące parametry
-            if (!existing.params && Object.keys(params).length > 0) {
-              existing.params = params;
-            }
-          } else {
-            const finalComment = generateContextualComment(cat, name, features);
-            
-            offersMap.set(id, {
-              id,
-              name,
-              url: link,
-              category: cat,
-              categories: [cat],
-              features: features.length > 0 ? features : undefined,
-              params: Object.keys(params).length > 0 ? params : undefined,
-              comment: finalComment
-            });
-          }
-        }
-      });
-    } catch (e) {
-      console.error(`[Scraper] Błąd podczas przetwarzania kategorii ${cat}:`, e);
+export function extractDataKeyFromHtml(html: string): string | null {
+  if (!html || typeof html !== "string") return null;
+  const $ = cheerio.load(html);
+  const rawKey = $("#category-campaigns").attr("data-key");
+  if (!rawKey) return null;
+  const key = rawKey.trim();
+  if (!DATA_KEY_PATTERN.test(key)) return null;
+  return key;
+}
+
+export function deriveStableCampaignId(link: string): string | null {
+  if (!isAllowedPartnerUrl(link)) return null;
+  const trimmed = link.trim();
+  const m2mMatch = trimmed.match(/\/redirect\/([0-9]+_[a-zA-Z0-9_-]+)/);
+  if (m2mMatch && m2mMatch[1]) {
+    const parts = m2mMatch[1].split("_");
+    const campaignPart = parts.slice(1).join("_");
+    if (campaignPart) {
+      return `m2m-${campaignPart}`;
     }
   }
-  
-  const allOffers = Array.from(offersMap.values());
-  console.log(`[Scraper] Zakończono. Pobrano łącznie ${allOffers.length} unikalnych ofert kampanii.`);
-  return allOffers;
+  try {
+    const parsed = new URL(trimmed);
+    const canonical = `${parsed.hostname.toLowerCase()}${parsed.pathname}`;
+    const hash = crypto.createHash("sha256").update(canonical).digest("hex").slice(0, 12);
+    return `tm-${hash}`;
+  } catch {
+    return null;
+  }
 }
 
+function extractExplicitPromoDate($: cheerio.CheerioAPI): string | undefined {
+  const raw =
+    $("[data-promo-ends]").first().attr("data-promo-ends") ||
+    $(".promo-end-date, .product__promo-end").first().text();
+  const cleaned = sanitizePlainText(raw);
+  if (!cleaned) return undefined;
+  const isoMatch = cleaned.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+  if (isoMatch) return isoMatch[1];
+  const plMatch = cleaned.match(/\b(\d{2})\.(\d{2})\.(\d{4})\b/);
+  if (plMatch) return `${plMatch[3]}-${plMatch[2]}-${plMatch[1]}`;
+  return undefined;
+}
+
+export function parseCampaignCardHtml(
+  htmlString: unknown,
+  categoryRaw: string,
+  sourceUrl: string,
+  nowIso: string
+): ScrapedOffer | null {
+  if (typeof htmlString !== "string" || !htmlString.trim()) return null;
+  const category = normalizeCategory(categoryRaw);
+  if (!category) return null;
+
+  const $ = cheerio.load(htmlString);
+
+  let name = sanitizePlainText($(".product__name a").first().text());
+  if (!name) {
+    name = sanitizePlainText($(".product__name").first().text());
+  }
+  if (!name) {
+    name = sanitizePlainText($(".product__legal").first().attr("data-title"));
+  }
+
+  const rawLink = $("a[data-href]").first().attr("data-href")?.trim() || "";
+  if (!name || !rawLink) return null;
+  if (!isAllowedPartnerUrl(rawLink)) return null;
+
+  const id = deriveStableCampaignId(rawLink);
+  if (!id) return null;
+
+  const featureSet = new Set<string>();
+  $(".product__features li").each((_, el) => {
+    const text = sanitizePlainText($(el).text());
+    if (text) featureSet.add(text);
+  });
+  const features = Array.from(featureSet);
+
+  const params: Record<string, string> = {};
+  $(".product__params .param").each((_, el) => {
+    const label = sanitizePlainText($(el).find(".param__label").text()).toLowerCase();
+    const value = sanitizePlainText($(el).find(".param__value").text());
+    if (label && value) {
+      params[label] = value;
+    }
+  });
+
+  const descriptionRaw = sanitizePlainText(
+    $(".product__description, .product__lead, .product__subtitle").first().text()
+  );
+  const promoEndsAt = extractExplicitPromoDate($);
+
+  return {
+    id,
+    name,
+    url: rawLink,
+    category,
+    categories: [category],
+    features: features.length > 0 ? features : undefined,
+    params: Object.keys(params).length > 0 ? params : undefined,
+    description: descriptionRaw || undefined,
+    sourceUrl,
+    sourceLabel: PASAZ_SOURCE_LABEL,
+    isAffiliate: true,
+    lastSeenAt: nowIso,
+    lastSyncedAt: nowIso,
+    syncStatus: "synced",
+    promoEndsAt,
+  };
+}
+
+export function mergeAndDeduplicateOffers(list: ScrapedOffer[]): {
+  offers: ScrapedOffer[];
+  duplicated: number;
+} {
+  const map = new Map<string, ScrapedOffer>();
+  let duplicated = 0;
+
+  for (const item of list) {
+    const existing = map.get(item.id);
+    if (!existing) {
+      map.set(item.id, {
+        ...item,
+        categories: Array.from(new Set(item.categories)),
+        features: item.features ? Array.from(new Set(item.features)) : undefined,
+        params: item.params ? { ...item.params } : undefined,
+      });
+      continue;
+    }
+
+    duplicated += 1;
+    const mergedCategories = Array.from(new Set([...existing.categories, ...item.categories]));
+    const mergedFeatures = Array.from(
+      new Set([...(existing.features || []), ...(item.features || [])])
+    );
+    const mergedParams =
+      existing.params || item.params
+        ? { ...(item.params || {}), ...(existing.params || {}) }
+        : undefined;
+
+    map.set(item.id, {
+      ...existing,
+      categories: mergedCategories,
+      features: mergedFeatures.length > 0 ? mergedFeatures : undefined,
+      params: mergedParams && Object.keys(mergedParams).length > 0 ? mergedParams : undefined,
+      description: existing.description || item.description,
+      promoEndsAt: existing.promoEndsAt || item.promoEndsAt,
+      lastSeenAt: item.lastSeenAt > existing.lastSeenAt ? item.lastSeenAt : existing.lastSeenAt,
+      lastSyncedAt:
+        item.lastSyncedAt > existing.lastSyncedAt ? item.lastSyncedAt : existing.lastSyncedAt,
+    });
+  }
+
+  return { offers: Array.from(map.values()), duplicated };
+}
+
+export function classifyOfferFreshness(
+  lastSyncedAt: string | null | undefined,
+  nowMs: number = Date.now(),
+  thresholdMs: number = OFFER_STALE_THRESHOLD_MS
+): OfferFreshnessStatus {
+  if (!lastSyncedAt || typeof lastSyncedAt !== "string") return "unknown";
+  const parsed = Date.parse(lastSyncedAt);
+  if (!Number.isFinite(parsed)) return "unknown";
+  const ageMs = nowMs - parsed;
+  if (ageMs > thresholdMs) return "stale";
+  return "fresh";
+}
+
+export function parseCampaignListPayload(
+  payload: unknown,
+  categoryRaw: string,
+  sourceUrl: string,
+  nowIso: string
+): { offers: ScrapedOffer[]; skipped: number } {
+  if (!Array.isArray(payload)) {
+    return { offers: [], skipped: 1 };
+  }
+  const offers: ScrapedOffer[] = [];
+  let skipped = 0;
+
+  for (const item of payload) {
+    const parsed = parseCampaignCardHtml(item, categoryRaw, sourceUrl, nowIso);
+    if (parsed) {
+      offers.push(parsed);
+    } else {
+      skipped += 1;
+    }
+  }
+
+  return { offers, skipped };
+}
+
+async function readResponseTextWithLimit(
+  response: Response,
+  maxBytes: number
+): Promise<string> {
+  const contentLengthHeader = response.headers?.get?.("content-length");
+  if (contentLengthHeader) {
+    const declared = Number(contentLengthHeader);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      throw new Error(`Odpowiedź przekroczyła limit rozmiaru (${declared} > ${maxBytes} B)`);
+    }
+  }
+
+  if (response.body && typeof response.body.getReader === "function") {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let totalBytes = 0;
+    let text = "";
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        try {
+          await reader.cancel();
+        } catch {
+          // ignore cancel error
+        }
+        throw new Error(`Odpowiedź przekroczyła limit rozmiaru (${maxBytes} B)`);
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+    return text;
+  }
+
+  const text = await response.text();
+  if (Buffer.byteLength(text, "utf-8") > maxBytes) {
+    throw new Error(`Odpowiedź przekroczyła limit rozmiaru (${maxBytes} B)`);
+  }
+  return text;
+}
+
+async function fetchPasazText(
+  url: string,
+  fetchImpl: typeof fetch,
+  timeoutMs: number,
+  maxResponseBytes: number
+): Promise<{ status: number; ok: boolean; text: string }> {
+  if (!isAllowedPasazUrl(url)) {
+    throw new Error(`Niedozwolony adres źródłowy pasażu: ${url}`);
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error("timeout")), timeoutMs);
+
+  try {
+    const res = await fetchImpl(url, {
+      method: "GET",
+      redirect: "error",
+      headers: {
+        "User-Agent": "RaportFinansowy24-CatalogSync/2.0",
+        Accept: "text/html,application/json;q=0.9,*/*;q=0.8",
+      },
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      return { status: res.status, ok: false, text: "" };
+    }
+    const text = await readResponseTextWithLimit(res, maxResponseBytes);
+    return { status: res.status, ok: true, text };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function fetchOffersFromPanel(
+  options: FetchPanelOptions = {}
+): Promise<ScrapePanelResult> {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const nowIso = options.nowIso ?? new Date().toISOString();
+  const categoriesToFetch = options.categories ?? OFFER_CATEGORIES;
+  const timeoutMs = options.timeoutMs ?? FETCH_TIMEOUT_MS;
+  const maxResponseBytes = options.maxResponseBytes ?? MAX_RESPONSE_BYTES;
+  const includePromotedAndNew =
+    options.includePromotedAndNew ??
+    process.env.INCLUDE_PROMOTED_NEW_CAMPAIGNS === "true";
+
+  const rawOffers: ScrapedOffer[] = [];
+  const categoryErrors: CategoryError[] = [];
+  const stats: ScrapeStats = {
+    fetched: 0,
+    skipped: 0,
+    duplicated: 0,
+    errors: 0,
+    categoriesProcessed: 0,
+    categoriesFailed: 0,
+  };
+
+  console.log(
+    `[Scraper] Start synchronizacji pasażu ${PASAZ_HOST} (${categoriesToFetch.length} kategorii)...`
+  );
+
+  for (const catRaw of categoriesToFetch) {
+    const cat = normalizeCategory(catRaw);
+    if (!cat) {
+      stats.skipped += 1;
+      continue;
+    }
+    stats.categoriesProcessed += 1;
+    const pageUrl = `${PASAZ_ORIGIN}/${cat}`;
+
+    try {
+      // Krok 1: Pobierz stronę kategorii, aby odczytać #category-campaigns[data-key]
+      const pageRes = await fetchPasazText(pageUrl, fetchImpl, timeoutMs, maxResponseBytes);
+      if (!pageRes.ok) {
+        stats.errors += 1;
+        stats.categoriesFailed += 1;
+        categoryErrors.push({
+          category: cat,
+          stage: "category_page",
+          message: `HTTP ${pageRes.status} podczas pobierania strony kategorii`,
+          httpStatus: pageRes.status,
+        });
+        continue;
+      }
+
+      const dataKey = extractDataKeyFromHtml(pageRes.text);
+      if (!dataKey) {
+        stats.errors += 1;
+        stats.categoriesFailed += 1;
+        categoryErrors.push({
+          category: cat,
+          stage: "data_key",
+          message: "Brak poprawnego atrybutu #category-campaigns[data-key]",
+        });
+        continue;
+      }
+
+      // Krok 2: Pobierz kampanie z /get-category-campaigns/{dataKey}
+      const apiUrl = `${PASAZ_ORIGIN}/get-category-campaigns/${encodeURIComponent(dataKey)}`;
+      const apiRes = await fetchPasazText(apiUrl, fetchImpl, timeoutMs, maxResponseBytes);
+      if (!apiRes.ok) {
+        stats.errors += 1;
+        stats.categoriesFailed += 1;
+        categoryErrors.push({
+          category: cat,
+          stage: "api_fetch",
+          message: `HTTP ${apiRes.status} z endpointu kampanii`,
+          httpStatus: apiRes.status,
+        });
+        continue;
+      }
+
+      let payload: unknown;
+      try {
+        payload = JSON.parse(apiRes.text);
+      } catch (err) {
+        stats.errors += 1;
+        stats.categoriesFailed += 1;
+        categoryErrors.push({
+          category: cat,
+          stage: "json_parse",
+          message: err instanceof Error ? err.message : "Niepoprawny JSON",
+        });
+        continue;
+      }
+
+      if (!Array.isArray(payload)) {
+        stats.errors += 1;
+        stats.categoriesFailed += 1;
+        categoryErrors.push({
+          category: cat,
+          stage: "json_parse",
+          message: "Odpowiedź API nie jest tablicą",
+        });
+        continue;
+      }
+
+      const parsed = parseCampaignListPayload(payload, cat, pageUrl, nowIso);
+      rawOffers.push(...parsed.offers);
+      stats.fetched += parsed.offers.length;
+      stats.skipped += parsed.skipped;
+    } catch (err) {
+      stats.errors += 1;
+      stats.categoriesFailed += 1;
+      categoryErrors.push({
+        category: cat,
+        stage: "api_fetch",
+        message: err instanceof Error ? err.message : "Nieznany błąd pobierania",
+      });
+    }
+  }
+
+  // Opcjonalnie: polecane i nowe kampanie (wyłączone domyślnie, deduplikowane z kategoriami)
+  if (includePromotedAndNew) {
+    const extraEndpoints = [
+      `${PASAZ_ORIGIN}/get-promoted-campaigns`,
+      `${PASAZ_ORIGIN}/get-new-campaigns`,
+    ];
+    for (const extraUrl of extraEndpoints) {
+      try {
+        const res = await fetchPasazText(extraUrl, fetchImpl, timeoutMs, maxResponseBytes);
+        if (!res.ok) continue;
+        const payload = JSON.parse(res.text);
+        if (!Array.isArray(payload)) continue;
+        for (const item of payload) {
+          if (typeof item === "string") {
+            // Jeśli karta nie niesie własnej kategorii, dopasowujemy ją tylko przy istniejącym ID podczas deduplikacji
+            const parsed = parseCampaignCardHtml(
+              item,
+              "kredyty-gotowkowe",
+              extraUrl,
+              nowIso
+            );
+            if (parsed && rawOffers.some((existing) => existing.id === parsed.id)) {
+              rawOffers.push(parsed);
+            }
+          }
+        }
+      } catch (err) {
+        stats.errors += 1;
+        categoryErrors.push({
+          category: "extra",
+          stage: "extra_feed",
+          message: err instanceof Error ? err.message : "Błąd pobierania dodatkowego feedu",
+        });
+      }
+    }
+  }
+
+  const { offers, duplicated } = mergeAndDeduplicateOffers(rawOffers);
+  stats.duplicated = duplicated;
+
+  console.log(
+    `[Scraper] Zakończono: pobrano=${stats.fetched}, unikalnych=${offers.length}, zdublowanych=${stats.duplicated}, pominiętych=${stats.skipped}, błędów=${stats.errors}.`
+  );
+
+  return {
+    offers,
+    stats,
+    categoryErrors,
+    completedAt: nowIso,
+  };
+}

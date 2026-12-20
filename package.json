@@ -9,6 +9,7 @@
     "start": "node dist-server/server.js",
     "preview": "vite preview",
     "lint": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
     "check:firebase-free": "node scripts/check-firebase-free.mjs"
   },
   "dependencies": {
