@@ -1,17 +1,261 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { 
-  Calculator, Home, PiggyBank, ShieldAlert, Building2, CreditCard, 
-  ArrowRight, Mail, Phone, Gift, Crown, Sparkles, Activity, GitPullRequest 
+import {
+  LayoutDashboard,
+  Calculator,
+  Home,
+  PiggyBank,
+  CreditCard,
+  ShieldAlert,
+  Building2,
+  BookOpen,
+  ShieldCheck,
+  Mail,
+  Gift,
+  Crown,
+  Activity,
+  GitPullRequest,
+  Menu,
+  X,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { referralService, ReferralState } from '../services/referral.service';
-import { NotificationSystem } from './NotificationSystem';
 import { VoiceSearchControl } from './VoiceSearchControl';
 import { SystemHealthCheck } from './SystemHealthCheck';
 import { AiSyncHubModal } from './AiSyncHubModal';
 import { useLanguage } from '../context/LanguageContext';
+import { resetAnalyticsConsent } from '../lib/analyticsConsent';
+import { EDITORIAL_AUTHOR } from '../data/editorialContent';
 
-export const Header = ({ onOpenReferral }: { onOpenReferral?: () => void }) => {
+interface NavEntry {
+  labelPl: string;
+  labelDe: string;
+  path: string;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+  matchPaths: string[];
+}
+
+const PRIMARY_NAV_ITEMS: NavEntry[] = [
+  { labelPl: 'Pulpit', labelDe: 'Übersicht', path: '/', icon: LayoutDashboard, matchPaths: ['/'] },
+  { labelPl: 'Kredyt', labelDe: 'Kredit', path: '/loan', icon: Calculator, matchPaths: ['/loan'] },
+  {
+    labelPl: 'Hipoteka',
+    labelDe: 'Hypothek',
+    path: '/mortgage',
+    icon: Home,
+    matchPaths: ['/mortgage', '/hipoteka', '/kredyt-hipoteczny'],
+  },
+  { labelPl: 'Oszczędzanie', labelDe: 'Sparen', path: '/savings', icon: PiggyBank, matchPaths: ['/savings'] },
+  {
+    labelPl: 'Oferty',
+    labelDe: 'Angebote',
+    path: '/oferty',
+    icon: CreditCard,
+    matchPaths: ['/oferty', '/konta', '/banki', '/konta-bankowe'],
+  },
+  {
+    labelPl: 'Asystent AI',
+    labelDe: 'KI-Berater',
+    path: '/protokol',
+    icon: ShieldAlert,
+    matchPaths: ['/protokol', '/lejek', '/funnel', '/audyt'],
+  },
+];
+
+const SECONDARY_NAV_ITEMS: NavEntry[] = [
+  {
+    labelPl: 'Dla firm (NIP/KRS)',
+    labelDe: 'Für Firmen (NIP/KRS)',
+    path: '/firma',
+    icon: Building2,
+    matchPaths: ['/firma', '/spolka', '/krs', '/analiza-firmy'],
+  },
+  {
+    labelPl: 'Metodologia',
+    labelDe: 'Methodik',
+    path: '/metodologia',
+    icon: ShieldCheck,
+    matchPaths: ['/metodologia'],
+  },
+  {
+    labelPl: 'Poradniki',
+    labelDe: 'Ratgeber',
+    path: '/poradniki',
+    icon: BookOpen,
+    matchPaths: ['/poradniki'],
+  },
+];
+
+function isNavActive(pathname: string, item: NavEntry): boolean {
+  if (item.path === '/') return pathname === '/';
+  return item.matchPaths.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+}
+
+export const Sidebar = ({
+  mobileOpen,
+  onCloseMobile,
+  onOpenReferral,
+}: {
+  mobileOpen: boolean;
+  onCloseMobile: () => void;
+  onOpenReferral?: () => void;
+}) => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { tr } = useLanguage();
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseMobile();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileOpen, onCloseMobile]);
+
+  const handleGo = (path: string) => {
+    navigate(path);
+    onCloseMobile();
+  };
+
+  const renderBrand = () => (
+    <button
+      type="button"
+      onClick={() => handleGo('/')}
+      className="flex items-center gap-2.5 text-left group cursor-pointer select-none focus:outline-none"
+    >
+      <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#22D3EE] via-[#10B981] to-[#39FF88] flex items-center justify-center font-display font-black text-[#04130A] text-sm shadow-lg shadow-[#22D3EE]/15 group-hover:scale-105 transition-transform shrink-0">
+        24
+      </div>
+      <div className="min-w-0">
+        <span className="block font-display text-[15px] font-extrabold tracking-tight text-white leading-none truncate">
+          RaportFinansowy<span className="text-[#39FF88]">24</span>
+        </span>
+        <span className="block text-[10px] text-[#94A8CC] font-medium tracking-wider uppercase mt-1">
+          {tr('Porównywarka i analiza', 'Vergleich & Analyse')}
+        </span>
+      </div>
+    </button>
+  );
+
+  const renderNavSection = (items: NavEntry[], heading?: string) => (
+    <div className="space-y-1">
+      {heading && (
+        <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#6E84AE]">
+          {heading}
+        </p>
+      )}
+      {items.map((item) => {
+        const Icon = item.icon;
+        const active = isNavActive(location.pathname, item);
+        return (
+          <button
+            key={item.path}
+            type="button"
+            onClick={() => handleGo(item.path)}
+            aria-current={active ? 'page' : undefined}
+            className={`w-full min-h-[42px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] font-semibold transition-all cursor-pointer border ${
+              active
+                ? 'bg-[#22D3EE]/12 text-white border-[#22D3EE]/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+                : 'text-[#A8B8D8] hover:text-white hover:bg-white/[0.04] border-transparent'
+            }`}
+          >
+            <Icon
+              size={17}
+              className={active ? 'text-[#39FF88] shrink-0' : 'text-[#6E84AE] shrink-0'}
+            />
+            <span className="truncate">{tr(item.labelPl, item.labelDe)}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const sidebarContent = (
+    <div className="flex flex-col h-full bg-[#091227] border-r border-white/[0.08] px-3.5 py-4">
+      <div className="flex items-center justify-between gap-2 px-1 pb-5 border-b border-white/[0.07]">
+        {renderBrand()}
+        <button
+          type="button"
+          onClick={onCloseMobile}
+          aria-label={tr('Zamknij menu', 'Menü schließen')}
+          className="lg:hidden p-2 rounded-lg text-[#A8B8D8] hover:text-white hover:bg-white/[0.06] cursor-pointer"
+        >
+          <X size={18} />
+        </button>
+      </div>
+
+      <nav
+        aria-label={tr('Główna nawigacja', 'Hauptnavigation')}
+        className="flex-1 overflow-y-auto py-5 space-y-6 custom-scrollbar"
+      >
+        {renderNavSection(PRIMARY_NAV_ITEMS, tr('Dla Ciebie', 'Privatkunden'))}
+        <div className="border-t border-white/[0.07] pt-5">
+          {renderNavSection(SECONDARY_NAV_ITEMS, tr('Firmy i wiedza', 'B2B & Wissen'))}
+        </div>
+      </nav>
+
+      <div className="pt-4 border-t border-white/[0.07] space-y-2">
+        {onOpenReferral && (
+          <button
+            type="button"
+            onClick={() => {
+              onCloseMobile();
+              onOpenReferral();
+            }}
+            className="w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-semibold text-[#C7D4EE] hover:text-white transition-colors cursor-pointer"
+          >
+            <Gift size={15} className="text-[#22D3EE] shrink-0" />
+            <span className="truncate">{tr('Program poleceń', 'Empfehlungsprogramm')}</span>
+          </button>
+        )}
+        <a
+          href={`mailto:${EDITORIAL_AUTHOR.email}`}
+          className="flex items-center gap-2 px-3 py-1.5 text-[11px] text-[#94A8CC] hover:text-white transition-colors truncate"
+        >
+          <Mail size={13} className="text-[#22D3EE] shrink-0" />
+          <span className="truncate">{EDITORIAL_AUTHOR.email}</span>
+        </a>
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      {/* Desktop fixed left sidebar */}
+      <aside className="hidden lg:block lg:fixed lg:inset-y-0 lg:left-0 lg:w-64 z-40">
+        {sidebarContent}
+      </aside>
+
+      {/* Mobile slide-out drawer */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-50 lg:hidden flex"
+          role="dialog"
+          aria-modal="true"
+          aria-label={tr('Menu nawigacji', 'Navigationsmenü')}
+        >
+          <div
+            className="fixed inset-0 bg-black/70 backdrop-blur-sm"
+            onClick={onCloseMobile}
+            aria-hidden="true"
+          />
+          <aside className="relative z-10 w-72 max-w-[85vw] h-full shadow-2xl">
+            {sidebarContent}
+          </aside>
+        </div>
+      )}
+    </>
+  );
+};
+
+export const Header = ({
+  onOpenReferral,
+  onOpenMobileMenu,
+}: {
+  onOpenReferral?: () => void;
+  onOpenMobileMenu?: () => void;
+}) => {
   const location = useLocation();
   const navigate = useNavigate();
   const { language, setLanguage, tr } = useLanguage();
@@ -22,80 +266,61 @@ export const Header = ({ onOpenReferral }: { onOpenReferral?: () => void }) => {
     return () => unsub();
   }, []);
 
-  const isHomeActive = location.pathname === '/';
-  const isKontaActive = location.pathname === '/konta' || location.pathname === '/banki' || location.pathname === '/konta-bankowe';
-  const isProtocolActive = location.pathname === '/protokol' || location.pathname === '/lejek' || location.pathname === '/funnel' || location.pathname === '/audyt';
-  const isLoanActive = location.pathname === '/loan';
-  const isMortgageActive = location.pathname === '/mortgage';
-  const isSavingsActive = location.pathname === '/savings';
-
-  const navItems = [
-    { label: tr('Kredyty', 'Kredite'), path: '/loan', active: isLoanActive, icon: Calculator },
-    { label: tr('Konta Bankowe', 'Bankkonten'), path: '/konta', active: isKontaActive, icon: CreditCard },
-    { label: tr('Hipoteka', 'Hypothek'), path: '/mortgage', active: isMortgageActive, icon: Home },
-    { label: tr('Oszczędności', 'Sparen'), path: '/savings', active: isSavingsActive, icon: PiggyBank },
-    { label: tr('Doradca AI', 'KI-Berater'), path: '/protokol', active: isProtocolActive, icon: ShieldAlert },
-  ];
+  const allItems = [...PRIMARY_NAV_ITEMS, ...SECONDARY_NAV_ITEMS];
+  const currentEntry = allItems.find((entry) => isNavActive(location.pathname, entry));
+  const pageTitle = currentEntry
+    ? tr(currentEntry.labelPl, currentEntry.labelDe)
+    : location.pathname.startsWith('/o-nas') || location.pathname.startsWith('/about')
+    ? tr('O nas', 'Über uns')
+    : 'RaportFinansowy24';
 
   return (
-    <header className="sticky top-0 z-50 w-full transition-colors duration-300 border-b border-white/[0.08] bg-[#09090b]/90 backdrop-blur-xl">
-      <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-1.5 sm:gap-4">
-        {/* Brand Logo */}
-        <div 
-          onClick={() => navigate('/')}
-          className="flex items-center gap-1.5 sm:gap-2 cursor-pointer group select-none shrink-0"
-        >
-          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-gradient-to-br from-[#DC143C] to-[#8B0000] flex items-center justify-center font-black text-white text-xs sm:text-sm shadow-md shadow-[#DC143C]/20 group-hover:scale-105 transition-transform">
-            24
-          </div>
-          <div className="flex flex-col">
-            <span className="text-xs sm:text-base md:text-lg font-black text-white tracking-wider font-montserrat uppercase leading-none">
-              RaportFinansowy<span className="text-[#DC143C]">24</span>
+    <header className="sticky top-0 z-30 w-full h-14 sm:h-16 border-b border-white/[0.08] bg-[#060D1F]/90 backdrop-blur-xl">
+      <div className="h-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2">
+        {/* Left: mobile drawer trigger + brand on mobile / section title on desktop */}
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={onOpenMobileMenu}
+            aria-label={tr('Otwórz menu', 'Menü öffnen')}
+            className="lg:hidden min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-white cursor-pointer shrink-0"
+          >
+            <Menu size={19} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="lg:hidden flex items-center gap-2 cursor-pointer select-none min-w-0"
+          >
+            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#22D3EE] to-[#39FF88] flex items-center justify-center font-display font-black text-[#04130A] text-xs shrink-0">
+              24
+            </div>
+            <span className="font-display text-sm font-extrabold text-white tracking-tight truncate">
+              Raport<span className="text-[#39FF88]">24</span>
             </span>
-            <span className="text-[8px] sm:text-[9px] text-zinc-400 font-medium tracking-widest uppercase">
-              Fintech & AI
-            </span>
-          </div>
+          </button>
+
+          <span className="hidden lg:inline text-sm font-semibold text-[#C7D4EE] truncate">
+            {pageTitle}
+          </span>
         </div>
 
-        {/* Center Desktop Navigation */}
-        <nav className="hidden md:flex items-center gap-1 bg-white/[0.04] p-1 rounded-full border border-white/[0.08]">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.path}
-                onClick={() => navigate(item.path)}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold tracking-wide transition-all duration-200 cursor-pointer ${
-                  item.active
-                    ? 'bg-[#DC143C] text-white shadow-sm shadow-[#DC143C]/40'
-                    : 'text-zinc-300 hover:text-white hover:bg-white/[0.06]'
-                }`}
-              >
-                <Icon size={14} className={item.active ? 'text-white' : 'text-zinc-400'} />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* Right CTA, Referral, Language, Voice Search & Notification */}
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          {/* Language Switcher PL / DE */}
+        {/* Right: compact real controls only */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <div
             role="group"
             aria-label={tr('Wybierz język', 'Sprache wählen')}
-            className="flex items-center bg-white/[0.04] border border-white/[0.08] rounded-full p-0.5"
+            className="flex items-center bg-[#0E1B36] border border-white/[0.08] rounded-lg p-0.5"
           >
             <button
               type="button"
               onClick={() => setLanguage('pl')}
-              title="Polski"
               aria-pressed={language === 'pl'}
-              className={`px-2 py-1 rounded-full text-[10px] sm:text-[11px] font-black tracking-wide transition-all cursor-pointer ${
+              className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
                 language === 'pl'
-                  ? 'bg-[#DC143C] text-white shadow-sm shadow-[#DC143C]/40'
-                  : 'text-zinc-400 hover:text-white'
+                  ? 'bg-[#22D3EE]/20 text-[#22D3EE]'
+                  : 'text-[#94A8CC] hover:text-white'
               }`}
             >
               PL
@@ -103,69 +328,49 @@ export const Header = ({ onOpenReferral }: { onOpenReferral?: () => void }) => {
             <button
               type="button"
               onClick={() => setLanguage('de')}
-              title="Deutsch"
               aria-pressed={language === 'de'}
-              className={`px-2 py-1 rounded-full text-[10px] sm:text-[11px] font-black tracking-wide transition-all cursor-pointer ${
+              className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
                 language === 'de'
-                  ? 'bg-[#DC143C] text-white shadow-sm shadow-[#DC143C]/40'
-                  : 'text-zinc-400 hover:text-white'
+                  ? 'bg-[#22D3EE]/20 text-[#22D3EE]'
+                  : 'text-[#94A8CC] hover:text-white'
               }`}
             >
               DE
             </button>
           </div>
 
-          {/* Voice Product Search (Web Speech API) */}
-          <div className="flex items-center">
-            <VoiceSearchControl />
-          </div>
+          <VoiceSearchControl />
 
-          {/* Notifications in header */}
-          <div className="flex items-center">
-            <NotificationSystem />
-          </div>
-
-          {/* Viral Referral Program Button */}
-          <button
-            onClick={onOpenReferral}
-            className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-bold text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 transition-all cursor-pointer active:scale-95 shadow-sm"
-            title={tr('Program Poleceń - Odbierz Raporty Premium', 'Empfehlungsprogramm – Premium-Berichte sichern')}
-          >
-            <Gift size={13} className="text-amber-400 animate-bounce" />
-            <span className="hidden sm:inline">{tr('Poleć', 'Empfehlen')}</span>
-            {refState.isVipUnlimited ? (
-              <span className="px-1 py-0.2 text-[8px] sm:text-[9px] bg-gradient-to-r from-amber-400 to-amber-600 text-black font-black rounded uppercase flex items-center gap-0.5">
-                <Crown size={8} /> VIP
-              </span>
-            ) : (
-              <span className="px-1.5 py-0.2 text-[8px] sm:text-[9px] bg-[#DC143C] text-white font-black rounded-full shadow-sm">
-                +{refState.premiumCredits}
-              </span>
-            )}
-          </button>
-
-          {/* Right Action Button */}
-          <button
-            onClick={() => navigate('/konta')}
-            className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-bold text-white bg-gradient-to-r from-[#DC143C]/20 to-[#DC143C]/40 hover:from-[#DC143C]/30 hover:to-[#DC143C]/50 border border-[#DC143C]/40 transition-all cursor-pointer active:scale-95 shadow-sm"
-          >
-            <CreditCard size={13} className="text-[#DC143C]" />
-            <span className="hidden sm:inline">{tr('Konta z premią', 'Konten mit Prämie')}</span>
-            <span className="sm:hidden">{tr('Premie', 'Prämien')}</span>
-            <ArrowRight size={11} className="text-zinc-300 hidden xs:inline" />
-          </button>
+          {onOpenReferral && (
+            <button
+              type="button"
+              onClick={onOpenReferral}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[#C7D4EE] bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] transition-colors cursor-pointer"
+              title={tr('Program poleceń', 'Empfehlungsprogramm')}
+            >
+              <Gift size={14} className="text-[#22D3EE]" />
+              <span>{tr('Poleć', 'Empfehlen')}</span>
+              {refState.isVipUnlimited ? (
+                <Crown size={11} className="text-amber-300" />
+              ) : (
+                <span className="font-mono text-[10px] text-[#39FF88]">
+                  +{refState.premiumCredits}
+                </span>
+              )}
+            </button>
+          )}
         </div>
       </div>
     </header>
   );
 };
 
-export const Footer = ({ 
-  onPrivacyClick, 
+export const Footer = ({
+  onPrivacyClick,
   onTermsClick,
-  onOpenReferral
-}: { 
-  onPrivacyClick: () => void; 
+  onOpenReferral,
+}: {
+  onPrivacyClick: () => void;
   onTermsClick: () => void;
   onOpenReferral?: () => void;
 }) => {
@@ -207,123 +412,138 @@ export const Footer = ({
   };
 
   return (
-    <footer className="w-full py-8 px-4 sm:px-6 lg:px-8 bg-[#070709] border-t border-white/[0.08] text-zinc-400 text-xs mt-auto">
-      <div className="max-w-7xl mx-auto flex flex-col gap-4">
-        <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-          <div className="flex flex-col sm:flex-row items-center gap-3 text-center sm:text-left">
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              <span className="text-zinc-300 font-semibold text-[11px]">{tr('System online', 'System online')}</span>
-            </div>
-            <button
-              onClick={() => setShowSyncModal(true)}
-              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-white/5 hover:bg-white/10 text-zinc-300 hover:text-white border border-white/10 font-mono text-[10px] cursor-pointer transition-colors"
-              title={tr('Konektor MCP i synchronizacja z Claude / Manus / GitHub', 'MCP-Connector und Synchronisierung mit Claude / Manus / GitHub')}
-            >
-              <GitPullRequest size={10} className="text-[#DC143C]" />
-              <span>Multi-AI Bridge</span>
-            </button>
-            <span className="hidden sm:inline text-white/20">•</span>
-            <p className="text-[11px] text-zinc-400">
-              © {new Date().getFullYear()} RaportFinansowy24.pl – {tr('Niezależna analityka finansowa i algorytmy AI.', 'Unabhängige Finanzanalytik & KI-Algorithmen.')}{' '}
-              <button 
-                onClick={handleVersionClick}
-                className="text-zinc-600 hover:text-zinc-400 font-mono text-[10px] cursor-pointer transition-colors focus:outline-none"
-                title={tr('Wersja systemu', 'Systemversion')}
+    <footer className="w-full py-8 px-4 sm:px-6 lg:px-8 bg-[#050A18] border-t border-white/[0.08] text-[#94A8CC] text-xs mt-auto">
+      <div className="max-w-7xl mx-auto flex flex-col gap-5">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <p className="text-xs text-[#C7D4EE] font-semibold">
+              © {new Date().getFullYear()} RaportFinansowy24.pl —{' '}
+              <span className="font-normal text-[#94A8CC]">
+                {tr(
+                  'Informacyjna porównywarka produktów finansowych i rejestrów firm',
+                  'Informations- und Vergleichsportal für Finanzprodukte und Firmendaten'
+                )}
+              </span>
+            </p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#94A8CC]">
+              <span>
+                {tr('Wydawca:', 'Herausgeber:')}{' '}
+                <strong className="text-[#C7D4EE]">{EDITORIAL_AUTHOR.name}</strong>
+              </span>
+              <a
+                href={`mailto:${EDITORIAL_AUTHOR.email}`}
+                className="inline-flex items-center gap-1 text-[#22D3EE] hover:text-white transition-colors"
               >
-                v1.0.1
+                <Mail size={12} />
+                <span>{EDITORIAL_AUTHOR.email}</span>
+              </a>
+              <button
+                type="button"
+                onClick={handleVersionClick}
+                className="text-[#6E84AE] hover:text-[#A8B8D8] font-mono text-[10px] cursor-pointer"
+                title={tr('Wersja serwisu', 'Version')}
+              >
+                v1.1.0
               </button>
               {showHealthCheck && (
-                <button
-                  onClick={() => setShowHealthCheck(prev => !prev)}
-                  className="ml-2 inline-flex items-center gap-1 text-[10px] text-amber-400/80 hover:text-amber-300 font-mono cursor-pointer"
-                  title={tr('Panel diagnostyczny aktywny', 'Diagnosepanel aktiv')}
-                >
-                  <Activity size={10} className="animate-pulse" />
-                  <span>Health</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowHealthCheck((prev) => !prev)}
+                    className="inline-flex items-center gap-1 text-[10px] text-amber-300 font-mono cursor-pointer"
+                  >
+                    <Activity size={10} />
+                    <span>Diagnostics</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowSyncModal(true)}
+                    className="inline-flex items-center gap-1 text-[10px] text-[#22D3EE] font-mono cursor-pointer"
+                  >
+                    <GitPullRequest size={10} />
+                    <span>Sync</span>
+                  </button>
+                </>
               )}
-            </p>
+            </div>
           </div>
 
-          {/* Contact info: Email */}
-          <div className="flex items-center gap-4 text-[11px] flex-wrap justify-center">
-            <a 
-              href="mailto:raportfinansowy24@gmail.com" 
-              className="flex items-center gap-1.5 text-zinc-300 hover:text-white transition-colors"
-              title={tr('Napisz do redakcji', 'An die Redaktion schreiben')}
+          <nav
+            aria-label={tr('Linki w stopce', 'Footer-Links')}
+            className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px]"
+          >
+            <button
+              type="button"
+              onClick={() => navigate('/metodologia')}
+              className="text-[#C7D4EE] hover:text-white transition-colors cursor-pointer"
             >
-              <Mail size={13} className="text-[#DC143C]" />
-              <span>raportfinansowy24@gmail.com</span>
-            </a>
-          </div>
-
-          <div className="flex items-center gap-4 text-[11px] flex-wrap justify-center">
+              {tr('Metodologia i afiliacja', 'Methodik & Offenlegung')}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/poradniki')}
+              className="text-[#C7D4EE] hover:text-white transition-colors cursor-pointer"
+            >
+              {tr('Poradniki', 'Ratgeber')}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/o-nas')}
+              className="text-[#C7D4EE] hover:text-white transition-colors cursor-pointer"
+            >
+              {tr('O nas', 'Über uns')}
+            </button>
             {onOpenReferral && (
-              <>
-                <button 
-                  onClick={onOpenReferral} 
-                  className="text-amber-300 hover:text-amber-200 transition-colors cursor-pointer font-bold flex items-center gap-1"
-                >
-                  <Gift size={12} className="text-amber-400" />
-                  <span>{tr('Program Poleceń (Zyskaj Premium)', 'Empfehlungsprogramm (Premium sichern)')}</span>
-                </button>
-                <span className="text-white/20">|</span>
-              </>
+              <button
+                type="button"
+                onClick={onOpenReferral}
+                className="text-[#C7D4EE] hover:text-white transition-colors cursor-pointer"
+              >
+                {tr('Polecenia', 'Empfehlen')}
+              </button>
             )}
-            <button 
-              onClick={() => navigate('/o-nas')} 
-              className="text-zinc-200 hover:text-white font-medium transition-colors underline cursor-pointer"
+            <button
+              type="button"
+              onClick={onPrivacyClick}
+              className="hover:text-white transition-colors cursor-pointer"
             >
-              {tr('O nas & Misja', 'Über uns & Mission')}
+              {tr('Polityka prywatności', 'Datenschutz')}
             </button>
-            <span className="text-white/20">|</span>
-            <button 
-              onClick={onPrivacyClick} 
-              className="hover:text-white transition-colors underline cursor-pointer"
+            <button
+              type="button"
+              onClick={onTermsClick}
+              className="hover:text-white transition-colors cursor-pointer"
             >
-              {tr('Polityka Prywatności', 'Datenschutz')}
+              {tr('Regulamin', 'AGB')}
             </button>
-            <span className="text-white/20">|</span>
-            <button 
-              onClick={onTermsClick} 
-              className="hover:text-white transition-colors underline cursor-pointer"
+            <button
+              type="button"
+              onClick={resetAnalyticsConsent}
+              className="inline-flex items-center gap-1 hover:text-white transition-colors cursor-pointer"
             >
-              {tr('Regulamin', 'Nutzungsbedingungen')}
+              <SlidersHorizontal size={11} />
+              <span>{tr('Ustawienia zgód', 'Datenschutz-Einstellungen')}</span>
             </button>
-          </div>
+          </nav>
         </div>
 
-        {/* Imprint Notice */}
-        <div className="pt-3 border-t border-white/[0.05] flex flex-col sm:flex-row items-center justify-between text-[11px] text-zinc-400 gap-2 text-center sm:text-left">
-          <p>
-            <span className="text-zinc-300 font-semibold">{tr('Wydawca i operator:', 'Herausgeber & Betreiber:')}</span> {tr('Zespół RaportFinansowy24 | Niezależny Portal Finansowy', 'Team RaportFinansowy24 | Unabhängiges Finanzportal')}
-            <button 
-              onClick={() => navigate('/o-nas')} 
-              className="text-[#DC143C] hover:underline cursor-pointer ml-1.5 font-medium"
-            >
-              {tr('(Więcej o portalu)', '(Mehr über das Portal)')}
-            </button>
-          </p>
-          <p className="text-[10px] text-zinc-500">
-            {tr('Wydawca portalu RaportFinansowy24.pl | Wszelkie prawa zastrzeżone', 'Herausgeber von RaportFinansowy24.pl | Alle Rechte vorbehalten')}
-          </p>
-        </div>
+        <p className="pt-4 border-t border-white/[0.06] text-[11px] text-[#6E84AE] leading-relaxed">
+          {tr(
+            'Informacje prezentowane w serwisie mają charakter edukacyjny i porównawczy, nie stanowią oferty w rozumieniu art. 66 Kodeksu Cywilnego ani porady finansowej. Serwis może otrzymywać wynagrodzenie afiliacyjne od partnerów — szczegóły w sekcji Metodologia.',
+            'Alle Angaben dienen ausschließlich der unverbindlichen Information und stellen kein verbindliches Angebot dar. Das Portal kann Partnerprovisionen erhalten – Details unter Methodik.'
+          )}
+        </p>
       </div>
 
-      <SystemHealthCheck 
-        isOpen={showHealthCheck} 
+      <SystemHealthCheck
+        isOpen={showHealthCheck}
         onClose={() => {
           setShowHealthCheck(false);
           localStorage.removeItem('sys_health_admin');
-        }} 
+        }}
       />
 
-      <AiSyncHubModal
-        isOpen={showSyncModal}
-        onClose={() => setShowSyncModal(false)}
-      />
+      <AiSyncHubModal isOpen={showSyncModal} onClose={() => setShowSyncModal(false)} />
     </footer>
   );
 };
-

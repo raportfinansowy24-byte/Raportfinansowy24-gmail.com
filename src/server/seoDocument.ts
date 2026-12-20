@@ -87,6 +87,25 @@ function buildJsonLd(siteOrigin: string, route: SeoRoute): string {
     },
   ];
 
+  if (route.canonicalPath.startsWith("/poradniki/")) {
+    graph.push({
+      "@type": "Article",
+      headline: route.heading,
+      description: route.description,
+      inLanguage: "pl-PL",
+      mainEntityOfPage: pageUrl,
+      author: {
+        "@type": "Organization",
+        name: "Zespół RaportFinansowy24",
+      },
+      publisher: {
+        "@type": "Organization",
+        name: SITE_NAME,
+        url: siteOrigin,
+      },
+    });
+  }
+
   if (route.faqs.length > 0) {
     graph.push({
       "@type": "FAQPage",
@@ -165,7 +184,7 @@ export function renderSeoDocument(
 
   const pageUrl = absoluteUrl(siteOrigin, metadata.canonicalPath);
 
-  const seoStyles = `<style id="seo-content-styles">.seo-content{background:#09090b;color:#e4e4e7;border:1px solid rgba(255,255,255,.08);border-radius:24px;margin:12px auto 24px;width:100%;max-width:1152px}.seo-content__inner{padding:28px 24px}.seo-content h1{color:#fff;font-size:clamp(1.8rem,4vw,2.8rem);line-height:1.12;margin:.35rem 0 1rem}.seo-content h2{color:#fff;font-size:1.15rem;margin:1.8rem 0 .55rem}.seo-content p{color:#a1a1aa;line-height:1.7;max-width:78ch;margin:.45rem 0}.seo-eyebrow{color:#fb7185!important;font-size:.72rem;font-weight:700;letter-spacing:.16em;text-transform:uppercase}.seo-intro{color:#d4d4d8!important;font-size:1.05rem;max-width:70ch!important}.seo-links a{color:#fb7185;margin-right:.35rem}.seo-content details{border-top:1px solid rgba(255,255,255,.09);padding:.75rem 0}.seo-content summary{color:#f4f4f5;cursor:pointer;font-weight:600}.seo-disclaimer{border-top:1px solid rgba(255,255,255,.09);font-size:.78rem;margin-top:2rem;padding-top:1rem}</style>`;
+  const seoStyles = `<style id="seo-content-styles">.seo-content{background:#0B1733;color:#F1F5FF;border:1px solid rgba(255,255,255,.1);border-radius:20px;margin:12px auto 24px;width:100%;max-width:1152px}.seo-content__inner{padding:28px 24px}.seo-content h1{color:#fff;font-size:clamp(1.8rem,4vw,2.8rem);line-height:1.12;margin:.35rem 0 1rem}.seo-content h2{color:#fff;font-size:1.15rem;margin:1.8rem 0 .55rem}.seo-content p{color:#A8B8D8;line-height:1.7;max-width:78ch;margin:.45rem 0}.seo-eyebrow{color:#22D3EE!important;font-size:.72rem;font-weight:700;letter-spacing:.16em;text-transform:uppercase}.seo-intro{color:#C7D4EE!important;font-size:1.05rem;max-width:70ch!important}.seo-links a{color:#39FF88;margin-right:.35rem}.seo-content details{border-top:1px solid rgba(255,255,255,.09);padding:.75rem 0}.seo-content summary{color:#F1F5FF;cursor:pointer;font-weight:600}.seo-disclaimer{border-top:1px solid rgba(255,255,255,.09);font-size:.78rem;margin-top:2rem;padding-top:1rem}</style>`;
 
   const imageMeta = ogImageUrl
     ? `<meta property="og:image" content="${escapeHtml(ogImageUrl)}"><meta name="twitter:image" content="${escapeHtml(ogImageUrl)}">`

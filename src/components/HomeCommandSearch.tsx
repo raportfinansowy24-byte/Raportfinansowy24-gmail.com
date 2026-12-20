@@ -408,13 +408,13 @@ export const HomeCommandSearch: React.FC<HomeCommandSearchProps> = ({
     <div ref={containerRef} className="relative w-full z-30">
       <form
         onSubmit={handleSubmit}
-        className={`flex items-center gap-1.5 sm:gap-2 p-1.5 pl-3.5 sm:pl-4 rounded-2xl bg-[linear-gradient(160deg,#121217_0%,#0a0a0e_65%,#08080b_100%)] border transition-all duration-200 ${
+        className={`flex items-center gap-1.5 sm:gap-2 p-1.5 pl-3.5 sm:pl-4 rounded-2xl bg-[#0B1733] border transition-all duration-200 ${
           isFocused || isListening
-            ? 'border-[#DC143C] ring-1 ring-[#DC143C]/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_0_26px_-6px_rgba(220,20,60,0.5)]'
-            : 'border-[#DC143C]/35 hover:border-[#DC143C]/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_6px_22px_-8px_rgba(220,20,60,0.28)]'
+            ? 'border-[#22D3EE] ring-2 ring-[#22D3EE]/25 shadow-[0_10px_28px_-12px_rgba(34,211,238,0.45)]'
+            : 'border-white/[0.12] hover:border-[#22D3EE]/50 shadow-[0_10px_24px_-14px_rgba(0,0,0,0.6)]'
         }`}
       >
-        <Search size={17} className="shrink-0 text-[#ef4444]" />
+        <Search size={17} className="shrink-0 text-[#22D3EE]" />
 
         <input
           ref={inputRef}
@@ -464,8 +464,8 @@ export const HomeCommandSearch: React.FC<HomeCommandSearchProps> = ({
           title={tr('Wyszukiwanie głosowe', 'Sprachsuche')}
           className={`p-2 rounded-xl transition-all cursor-pointer shrink-0 border ${
             isListening
-              ? 'bg-[#DC143C] text-white border-[#ff4d6d]/60 animate-pulse shadow-[0_0_14px_rgba(220,20,60,0.6)]'
-              : 'bg-[#DC143C]/10 hover:bg-[#DC143C]/20 text-[#ef4444] hover:text-white border-[#DC143C]/30'
+              ? 'bg-[#22D3EE] text-[#04130A] border-[#22D3EE] animate-pulse'
+              : 'bg-[#22D3EE]/10 hover:bg-[#22D3EE]/20 text-[#22D3EE] border-[#22D3EE]/30'
           }`}
         >
           {isListening ? <MicOff size={16} /> : <Mic size={16} />}
@@ -473,7 +473,7 @@ export const HomeCommandSearch: React.FC<HomeCommandSearchProps> = ({
 
         <button
           type="submit"
-          className="min-h-[38px] sm:min-h-[40px] px-3.5 sm:px-5 rounded-xl bg-[linear-gradient(160deg,#ef1f4a_0%,#c21035_55%,#850922_100%)] hover:brightness-110 text-white text-xs sm:text-sm font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.32),0_6px_16px_-4px_rgba(220,20,60,0.55)] active:scale-[0.98]"
+          className="rf-btn-primary min-h-[38px] sm:min-h-[40px] px-3.5 sm:px-5 rounded-xl text-xs sm:text-sm cursor-pointer shrink-0 whitespace-nowrap active:scale-[0.98]"
         >
           {tr('Szukaj', 'Suchen')}
         </button>
@@ -481,7 +481,7 @@ export const HomeCommandSearch: React.FC<HomeCommandSearchProps> = ({
 
       {/* Dropdown results */}
       {showDropdown && (
-        <div className="absolute left-0 right-0 top-full mt-2 rounded-2xl bg-[#121216] border border-white/[0.12] shadow-2xl overflow-hidden z-40 max-h-[420px] overflow-y-auto">
+        <div className="absolute left-0 right-0 top-full mt-2 rounded-2xl bg-[#0B1733] border border-white/[0.14] shadow-2xl overflow-hidden z-40 max-h-[420px] overflow-y-auto">
           {voiceError && (
             <div className="flex items-center gap-2 px-4 py-2.5 bg-amber-500/10 border-b border-amber-500/20 text-xs text-amber-200">
               <AlertCircle size={14} className="text-amber-400 shrink-0" />
@@ -495,11 +495,11 @@ export const HomeCommandSearch: React.FC<HomeCommandSearchProps> = ({
               {showKrsSection && (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between px-1">
-                    <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                      <FileSpreadsheet size={13} className="text-[#ef4444]" />
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#94A8CC]">
+                      <FileSpreadsheet size={13} className="text-[#22D3EE]" />
                       <span>{tr('Analizy finansowe KRS', 'KRS-Finanzanalysen')}</span>
                       {companySuggestions.length > 0 && (
-                        <span className="font-mono text-[#ff7a8f]">({companySuggestions.length})</span>
+                        <span className="font-mono text-[#22D3EE]">({companySuggestions.length})</span>
                       )}
                     </div>
                     <button
@@ -508,15 +508,15 @@ export const HomeCommandSearch: React.FC<HomeCommandSearchProps> = ({
                         setIsFocused(false);
                         navigate('/firma');
                       }}
-                      className="text-[11px] font-bold text-[#ef4444] hover:text-white transition-colors cursor-pointer"
+                      className="text-[11px] font-bold text-[#22D3EE] hover:text-white transition-colors cursor-pointer"
                     >
                       {tr('Moduł B2B →', 'B2B-Modul →')}
                     </button>
                   </div>
 
                   {isLoadingCompanies && companySuggestions.length === 0 && (
-                    <div className="flex items-center gap-2 p-3 rounded-xl bg-white/[0.03] border border-white/[0.07] text-xs text-zinc-300">
-                      <Loader2 size={14} className="animate-spin text-[#DC143C] shrink-0" />
+                    <div className="flex items-center gap-2 p-3 rounded-xl bg-white/[0.03] border border-white/[0.07] text-xs text-[#C7D4EE]">
+                      <Loader2 size={14} className="animate-spin text-[#22D3EE] shrink-0" />
                       <span>
                         {tr(
                           'Filtruję analizy finansowe w bazie KRS i rejestrach MF...',
@@ -541,12 +541,12 @@ export const HomeCommandSearch: React.FC<HomeCommandSearchProps> = ({
                             onClick={() => navigateToCompanySuggestion(item)}
                             className={`w-full p-2.5 sm:p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-left transition-all cursor-pointer ${
                               isActive
-                                ? 'bg-[#DC143C]/15 border-[#DC143C]/60 shadow-[0_0_16px_-6px_rgba(220,20,60,0.45)]'
-                                : 'bg-white/[0.03] hover:bg-[#DC143C]/10 border-white/[0.08] hover:border-[#DC143C]/40'
+                                ? 'bg-[#22D3EE]/12 border-[#22D3EE]/60'
+                                : 'bg-white/[0.03] hover:bg-[#22D3EE]/10 border-white/[0.08] hover:border-[#22D3EE]/40'
                             }`}
                           >
                             <div className="flex items-start gap-2.5 min-w-0">
-                              <div className="w-9 h-9 rounded-lg bg-[#DC143C]/15 border border-[#DC143C]/35 flex items-center justify-center text-[#ef4444] shrink-0 mt-0.5">
+                              <div className="w-9 h-9 rounded-lg bg-[#22D3EE]/12 border border-[#22D3EE]/35 flex items-center justify-center text-[#22D3EE] shrink-0 mt-0.5">
                                 <Building2 size={17} />
                               </div>
 
@@ -610,7 +610,7 @@ export const HomeCommandSearch: React.FC<HomeCommandSearchProps> = ({
                               </div>
                             </div>
 
-                            <span className="shrink-0 self-start sm:self-center inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#DC143C] text-white text-xs font-bold whitespace-nowrap shadow-sm">
+                            <span className="shrink-0 self-start sm:self-center inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#22D3EE]/20 border border-[#22D3EE]/40 text-white text-xs font-bold whitespace-nowrap">
                               <span>{tr('Analiza KRS', 'KRS-Analyse')}</span>
                               <ArrowRight size={13} />
                             </span>
@@ -627,26 +627,26 @@ export const HomeCommandSearch: React.FC<HomeCommandSearchProps> = ({
                         <button
                           type="button"
                           onClick={() => navigateToNip(digitsOnly)}
-                          className="w-full p-3 rounded-xl bg-[#DC143C]/12 hover:bg-[#DC143C]/20 border border-[#DC143C]/35 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+                          className="w-full p-3 rounded-xl bg-[#22D3EE]/10 hover:bg-[#22D3EE]/18 border border-[#22D3EE]/35 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
                         >
                           <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-9 h-9 rounded-lg bg-[#DC143C]/20 border border-[#DC143C]/40 flex items-center justify-center text-[#DC143C] shrink-0">
+                            <div className="w-9 h-9 rounded-lg bg-[#22D3EE]/15 border border-[#22D3EE]/40 flex items-center justify-center text-[#22D3EE] shrink-0">
                               <Building2 size={18} />
                             </div>
                             <div className="min-w-0">
                               <p className="text-xs sm:text-sm font-bold text-white truncate">
                                 {tr('Analiza firmy po NIP:', 'Firmenanalyse für NIP:')}{' '}
-                                <span className="font-mono text-[#ff7a8f]">{formatNip(digitsOnly)}</span>
+                                <span className="font-mono text-[#22D3EE]">{formatNip(digitsOnly)}</span>
                               </p>
-                              <p className="text-[11px] text-zinc-400 truncate">
+                              <p className="text-[11px] text-[#A8B8D8] truncate">
                                 {tr(
-                                  'Sprawdź kondycję finansową, ryzyko KRS i dopasowane oferty B2B',
-                                  'Prüfen Sie Bonität, Handelsregisterdaten und B2B-Finanzierungen'
+                                  'Sprawdź dane rejestrowe KRS/MF i przykładowy raport firmy',
+                                  'Prüfen Sie KRS/MF-Registerdaten und den Beispielbericht'
                                 )}
                               </p>
                             </div>
                           </div>
-                          <span className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#DC143C] text-white text-xs font-bold">
+                          <span className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#22D3EE] text-[#04130A] text-xs font-bold">
                             <span>{tr('Sprawdź', 'Prüfen')}</span>
                             <ArrowRight size={13} />
                           </span>
@@ -659,8 +659,8 @@ export const HomeCommandSearch: React.FC<HomeCommandSearchProps> = ({
                         !nipValidation.isValid &&
                         companySuggestions.length === 0 &&
                         !isLoadingCompanies && (
-                          <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-200">
-                            <AlertCircle size={15} className="text-[#DC143C] shrink-0" />
+                          <div className="flex items-center gap-2 p-3 rounded-xl bg-amber-500/10 border border-amber-400/30 text-xs text-amber-100">
+                            <AlertCircle size={15} className="text-amber-300 shrink-0" />
                             <span>
                               {nipValidation.error ||
                                 tr('Nieprawidłowy 10-cyfrowy NIP.', 'Ungültige 10-stellige NIP.')}
@@ -697,34 +697,34 @@ export const HomeCommandSearch: React.FC<HomeCommandSearchProps> = ({
                       setIsFocused(false);
                       navigate(matchedIntent.route);
                     }}
-                    className="w-full p-3 rounded-xl bg-[#DC143C]/12 hover:bg-[#DC143C]/20 border border-[#DC143C]/35 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+                    className="w-full p-3 rounded-xl bg-[#39FF88]/10 hover:bg-[#39FF88]/15 border border-[#39FF88]/30 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
                   >
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#ff7a8f]">
+                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#39FF88]">
                         <Sparkles size={12} />
                         <span>
                           {language === 'de' ? matchedIntent.categoryLabelDe : matchedIntent.categoryLabelPl}
                         </span>
                       </div>
-                      <p className="text-xs text-zinc-300 mt-0.5 truncate">
+                      <p className="text-xs text-[#C7D4EE] mt-0.5 truncate">
                         {language === 'de' ? matchedIntent.descriptionDe : matchedIntent.descriptionPl}
                       </p>
                     </div>
-                    <span className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#DC143C] text-white text-xs font-bold whitespace-nowrap">
+                    <span className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#39FF88] text-[#04130A] text-xs font-bold whitespace-nowrap">
                       <span>{tr('Otwórz', 'Öffnen')}</span>
                       <ArrowRight size={13} />
                     </span>
                   </button>
 
                   {isLoadingOffers ? (
-                    <div className="flex items-center justify-center gap-2 py-2.5 text-xs text-zinc-400">
-                      <Loader2 size={14} className="animate-spin text-[#DC143C]" />
+                    <div className="flex items-center justify-center gap-2 py-2.5 text-xs text-[#94A8CC]">
+                      <Loader2 size={14} className="animate-spin text-[#22D3EE]" />
                       <span>{tr('Szukam pasujących ofert banków...', 'Passende Bankangebote werden gesucht...')}</span>
                     </div>
                   ) : (
                     matchedOffers.length > 0 && (
                       <div className="space-y-1.5">
-                        <p className="text-[11px] font-semibold text-zinc-400 px-1">
+                        <p className="text-[11px] font-semibold text-[#94A8CC] px-1">
                           {tr('Dopasowane oferty:', 'Passende Angebote:')}
                         </p>
                         {matchedOffers.map((offer) => (
@@ -734,7 +734,7 @@ export const HomeCommandSearch: React.FC<HomeCommandSearchProps> = ({
                           >
                             <div className="min-w-0">
                               <p className="text-xs font-bold text-white truncate">{offer.name}</p>
-                              <p className="text-[11px] text-zinc-400 truncate">
+                              <p className="text-[11px] text-[#94A8CC] truncate">
                                 {offer.comment || offer.features?.[0] || offer.category}
                               </p>
                             </div>
@@ -742,7 +742,7 @@ export const HomeCommandSearch: React.FC<HomeCommandSearchProps> = ({
                               href={`/api/go?offerId=${encodeURIComponent(offer.id)}&source=home-search`}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-[#DC143C] text-white text-[11px] font-semibold transition-colors whitespace-nowrap"
+                              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#22D3EE]/15 hover:bg-[#22D3EE] text-[#22D3EE] hover:text-[#04130A] text-[11px] font-semibold transition-colors whitespace-nowrap"
                             >
                               <span>{tr('Sprawdź', 'Prüfen')}</span>
                               <ExternalLink size={11} />
@@ -758,7 +758,7 @@ export const HomeCommandSearch: React.FC<HomeCommandSearchProps> = ({
               {/* Empty / Fallback state */}
               {showFallback && (
                 <div className="p-3 rounded-xl bg-white/[0.03] border border-white/[0.07] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <p className="text-xs text-zinc-300">
+                  <p className="text-xs text-[#C7D4EE]">
                     {tr(
                       'Brak dopasowania w bazie KRS lub produktach. Wpisz 10-cyfrowy NIP/KRS albo uruchom Doradcę AI.',
                       'Kein Treffer in KRS oder Produkten. Geben Sie eine 10-stellige NIP/KRS ein oder starten Sie den KI-Berater.'
@@ -771,7 +771,7 @@ export const HomeCommandSearch: React.FC<HomeCommandSearchProps> = ({
                         setIsFocused(false);
                         navigate('/firma');
                       }}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-[#DC143C] text-white text-xs font-bold transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-[#22D3EE] hover:text-[#04130A] text-white text-xs font-bold transition-colors cursor-pointer"
                     >
                       <span>{tr('Baza KRS', 'KRS-Suche')}</span>
                     </button>
@@ -781,7 +781,7 @@ export const HomeCommandSearch: React.FC<HomeCommandSearchProps> = ({
                         setIsFocused(false);
                         navigate('/protokol');
                       }}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-[#DC143C] text-white text-xs font-bold transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-[#39FF88] hover:text-[#04130A] text-white text-xs font-bold transition-colors cursor-pointer"
                     >
                       <span>{tr('Doradca AI', 'KI-Berater')}</span>
                       <ArrowRight size={12} />

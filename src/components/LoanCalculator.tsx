@@ -556,6 +556,11 @@ export function LoanCalculator() {
 
   // Interactive Slider State for Real-Time Recalculations & Line Chart
   const [sliderAmount, setSliderAmount] = useState<number>(() => {
+    if (typeof window !== 'undefined') {
+      const p = new URLSearchParams(window.location.search).get('amount');
+      const parsed = p ? Number(p) : NaN;
+      if (Number.isFinite(parsed) && parsed >= 1000 && parsed <= 500000) return parsed;
+    }
     if (savedCalcState?.sliderAmount) return savedCalcState.sliderAmount;
     const saved = loadFromLocalStorage('quizData');
     if (saved?.rawAmount) return Number(saved.rawAmount);
@@ -567,6 +572,11 @@ export function LoanCalculator() {
   });
 
   const [sliderMonths, setSliderMonths] = useState<number>(() => {
+    if (typeof window !== 'undefined') {
+      const p = new URLSearchParams(window.location.search).get('period');
+      const parsed = p ? Number(p) : NaN;
+      if (Number.isFinite(parsed) && parsed >= 3 && parsed <= 180) return parsed;
+    }
     if (savedCalcState?.sliderMonths) return savedCalcState.sliderMonths;
     const saved = loadFromLocalStorage('quizData');
     if (saved?.rawPeriod) return Number(saved.rawPeriod);
@@ -594,17 +604,26 @@ export function LoanCalculator() {
     } catch {}
   };
 
-  const [quizData, setQuizData] = useState<Record<string, any>>(() => loadFromLocalStorage('quizData') || {
-    goal: '',
-    amount: '',
-    period: '',
-    score: '',
-    employment: '',
-    income: '',
-    email: '',
-    phone: '',
-    firstName: '',
-    excludedBank: []
+  const [quizData, setQuizData] = useState<Record<string, any>>(() => {
+    const base = loadFromLocalStorage('quizData') || {
+      goal: '',
+      amount: '',
+      period: '',
+      score: '',
+      employment: '',
+      income: '',
+      email: '',
+      phone: '',
+      firstName: '',
+      excludedBank: []
+    };
+    if (typeof window !== 'undefined') {
+      const urlGoal = new URLSearchParams(window.location.search).get('goal');
+      if (urlGoal && ['cash', 'house', 'account', 'savings', 'debt', 'car', 'business', 'insurance'].includes(urlGoal)) {
+        return { ...base, goal: urlGoal };
+      }
+    }
+    return base;
   });
   const [loadingText, setLoadingText] = useState('Analiza danych...');
   const [bestOffer, setBestOffer] = useState<any | null>(null);

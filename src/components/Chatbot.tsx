@@ -228,8 +228,9 @@ export function Chatbot() {
       {/* Floating Button */}
       <button
         onClick={() => setIsOpen(true)}
-        className={`fixed bottom-4 right-4 sm:bottom-6 sm:right-6 w-12 h-12 sm:w-14 sm:h-14 bg-[#DC143C] text-white rounded-full shadow-[0_0_20px_rgba(220,20,60,0.4)] flex items-center justify-center hover:scale-105 active:scale-95 transition-all z-40 cursor-pointer ${isOpen ? 'hidden' : 'flex'}`}
+        className={`fixed bottom-4 right-4 sm:bottom-6 sm:right-6 w-12 h-12 sm:w-14 sm:h-14 bg-[#22D3EE] hover:bg-[#39FF88] text-[#04130A] rounded-full shadow-[0_8px_24px_-6px_rgba(34,211,238,0.45)] flex items-center justify-center hover:scale-105 active:scale-95 transition-all z-40 cursor-pointer ${isOpen ? 'hidden' : 'flex'}`}
         title={tr('Otwórz Doradcę AI', 'KI-Berater öffnen')}
+        aria-label={tr('Otwórz Doradcę AI', 'KI-Berater öffnen')}
       >
         <MessageSquare size={20} className="sm:hidden" />
         <MessageSquare size={24} className="hidden sm:inline" />
@@ -237,26 +238,25 @@ export function Chatbot() {
 
       {/* Chat Window */}
       {isOpen && (
-        <div className="fixed bottom-6 right-6 w-[calc(100%-3rem)] sm:w-[350px] h-[500px] max-h-[80vh] bg-zinc-950 border border-white/10 rounded-2xl shadow-2xl flex flex-col z-50 overflow-hidden animate-in slide-in-from-bottom-4">
+        <div className="fixed bottom-6 right-6 w-[calc(100%-3rem)] sm:w-[350px] h-[500px] max-h-[80vh] bg-[#0B1733] border border-white/[0.12] rounded-2xl shadow-2xl flex flex-col z-50 overflow-hidden animate-in slide-in-from-bottom-4">
           {/* Header */}
-          <div className="bg-zinc-900 border-b border-white/10 p-4 flex items-center justify-between">
+          <div className="bg-[#091227] border-b border-white/[0.08] p-4 flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 bg-[#DC143C]/20 rounded-full flex items-center justify-center text-[#DC143C]">
+              <div className="w-8 h-8 bg-[#22D3EE]/15 border border-[#22D3EE]/30 rounded-full flex items-center justify-center text-[#22D3EE]">
                 <Bot size={18} />
               </div>
               <div>
                 <h3 className="text-white font-bold text-sm tracking-tight">{tr('Doradca AI', 'KI-Berater')}</h3>
-                <p className="text-emerald-400 text-[10px] flex items-center gap-1 font-semibold">
-                  <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-pulse"></span>
-                  Google Search Grounding
+                <p className="text-[#94A8CC] text-[10px] font-medium">
+                  {tr('Pomoc informacyjna', 'Informationshilfe')}
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <button onClick={clearHistory} className="text-white/30 hover:text-[#DC143C] transition-colors p-1" title={tr('Wyczyść historię', 'Verlauf löschen')}>
+              <button onClick={clearHistory} className="text-[#94A8CC] hover:text-white transition-colors p-1 cursor-pointer" title={tr('Wyczyść historię', 'Verlauf löschen')}>
                 <Trash2 size={16} />
               </button>
-              <button onClick={() => setIsOpen(false)} className="text-white/50 hover:text-white transition-colors p-1" aria-label={tr('Zamknij', 'Schließen')}>
+              <button onClick={() => setIsOpen(false)} className="text-[#94A8CC] hover:text-white transition-colors p-1 cursor-pointer" aria-label={tr('Zamknij', 'Schließen')}>
                 <X size={20} />
               </button>
             </div>
@@ -267,17 +267,17 @@ export function Chatbot() {
             {messages.map((msg) => (
               <div key={msg.id} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                 <div className={`max-w-[85%] p-3 text-sm shadow-md ${
-                  msg.role === 'user' 
-                    ? 'bg-[#DC143C] text-white rounded-2xl rounded-tr-sm' 
-                    : 'bg-zinc-800 text-white/90 rounded-2xl rounded-tl-sm border border-white/5'
+                  msg.role === 'user'
+                    ? 'bg-[#22D3EE] text-[#04130A] font-medium rounded-2xl rounded-tr-sm'
+                    : 'bg-[#132347] text-[#F1F5FF] rounded-2xl rounded-tl-sm border border-white/[0.06]'
                 }`}>
                   <div className="whitespace-pre-wrap leading-relaxed">{msg.content}</div>
 
                   {msg.sources && msg.sources.length > 0 && (
                     <div className="mt-2.5 pt-2 border-t border-white/10 text-[10px]">
-                      <div className="flex items-center gap-1 text-zinc-400 font-bold uppercase tracking-wider mb-1">
-                        <Globe size={11} className="text-[#DC143C]" />
-                        <span>{tr('Źródła (Google Search):', 'Quellen (Google Search):')}</span>
+                      <div className="flex items-center gap-1 text-[#94A8CC] font-bold uppercase tracking-wider mb-1">
+                        <Globe size={11} className="text-[#22D3EE]" />
+                        <span>{tr('Źródła:', 'Quellen:')}</span>
                       </div>
                       <div className="flex flex-col gap-1">
                         {msg.sources.slice(0, 3).map((source, sIdx) => (
@@ -286,9 +286,9 @@ export function Chatbot() {
                             href={source.uri}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 text-zinc-300 hover:text-white hover:underline truncate transition-colors"
+                            className="inline-flex items-center gap-1.5 text-[#C7D4EE] hover:text-white hover:underline truncate transition-colors"
                           >
-                            <ExternalLink size={10} className="shrink-0 text-zinc-400" />
+                            <ExternalLink size={10} className="shrink-0 text-[#22D3EE]" />
                             <span className="truncate">{source.title || source.uri}</span>
                           </a>
                         ))}
@@ -300,9 +300,9 @@ export function Chatbot() {
             ))}
             {isLoading && (
               <div className="flex justify-start">
-                <div className="bg-zinc-800 border border-white/5 p-3 rounded-2xl rounded-tl-sm flex items-center gap-2">
-                  <Loader2 size={14} className="animate-spin text-[#DC143C]" />
-                  <span className="text-white/50 text-xs">{tr('Analizuje profil...', 'Profil wird analysiert...')}</span>
+                <div className="bg-[#132347] border border-white/[0.06] p-3 rounded-2xl rounded-tl-sm flex items-center gap-2">
+                  <Loader2 size={14} className="animate-spin text-[#22D3EE]" />
+                  <span className="text-[#94A8CC] text-xs">{tr('Analizuje pytanie...', 'Frage wird geprüft...')}</span>
                 </div>
               </div>
             )}
@@ -310,7 +310,7 @@ export function Chatbot() {
           </div>
 
           {/* Input */}
-          <div className="p-4 bg-zinc-900 border-t border-white/10">
+          <div className="p-4 bg-[#091227] border-t border-white/[0.08]">
             <div className="relative flex items-center">
               <input
                 type="text"
@@ -318,12 +318,13 @@ export function Chatbot() {
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleSend()}
                 placeholder={tr('Napisz wiadomość...', 'Nachricht schreiben...')}
-                className="w-full bg-black/50 border border-white/10 rounded-full pl-4 pr-12 py-3 text-sm text-white focus:outline-none focus:border-[#DC143C] transition-colors"
+                className="w-full bg-[#060D1F] border border-white/[0.12] rounded-full pl-4 pr-12 py-3 text-sm text-white placeholder:text-[#6E84AE] focus:outline-none focus:border-[#22D3EE] transition-colors"
               />
               <button
                 onClick={handleSend}
                 disabled={!input.trim() || isLoading}
-                className="absolute right-2 w-8 h-8 bg-[#DC143C] text-white rounded-full flex items-center justify-center disabled:opacity-50 hover:bg-[#FF0000] transition-colors"
+                className="absolute right-2 w-8 h-8 bg-[#39FF88] hover:brightness-105 text-[#04130A] rounded-full flex items-center justify-center disabled:opacity-40 transition-colors cursor-pointer"
+                aria-label={tr('Wyślij wiadomość', 'Nachricht senden')}
               >
                 <Send size={14} className="ml-0.5" />
               </button>

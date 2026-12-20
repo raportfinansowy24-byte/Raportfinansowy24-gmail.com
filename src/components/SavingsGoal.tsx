@@ -310,7 +310,21 @@ export function SavingsGoal() {
         savingsType: type === 'all' ? undefined : type
       });
       if (Array.isArray(data)) {
-        setOffers(data);
+        const normalized: Offer[] = data.map((item) => ({
+          id: item.id,
+          name: item.name,
+          description: item.comment || item.features?.[0] || item.category,
+          interestRate: item.params?.oprocentowanie || item.params?.Oprocentowanie || '—',
+          maxAmount: item.params?.kwota || item.params?.Kwota || '—',
+          rrso: item.params?.rrso || item.params?.RRSO || '—',
+          decisionTime: item.params?.decyzja || item.params?.czas || 'Online',
+          url: item.url,
+          category: item.category,
+          params: item.params,
+          features: item.features,
+          comment: item.comment,
+        }));
+        setOffers(normalized);
       }
     } catch (error) {
       console.error("Błąd pobierania ofert:", error);

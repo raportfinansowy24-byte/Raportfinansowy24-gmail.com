@@ -1,20 +1,23 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  CreditCard, 
-  Gift, 
-  Sparkles, 
-  Zap, 
-  ArrowRight, 
-  CheckCircle2, 
-  Coins, 
-  ExternalLink,
+import { useNavigate } from 'react-router-dom';
+import {
+  CreditCard,
+  Gift,
+  ArrowRight,
+  CheckCircle2,
+  Coins,
   Info,
-  HelpCircle
+  HelpCircle,
+  AlertTriangle,
+  ShieldCheck,
 } from 'lucide-react';
-import { fetchOffersFromApi } from '../services/apiClient';
+import { fetchOffersFromApi, Offer } from '../services/apiClient';
 import { recordCalculationVisit } from '../lib/userSessionState';
 import { notifyPreferencesUpdated } from '../lib/offerToastBus';
 import { useLanguage, Language } from '../context/LanguageContext';
+import { OfferComparisonModal } from './OfferComparisonModal';
+import { AFFILIATE_DISCLOSURE } from '../data/editorialContent';
+import { trackFunnelEvent } from '../lib/analyticsConsent';
 
 interface BankAccountOffer {
   id: string;
@@ -24,12 +27,13 @@ interface BankAccountOffer {
   monthlyFee: string;
   cardFee: string;
   cashBonus?: string;
+  bonusTypeLabel?: string;
   interestRate?: string;
   highlights: string[];
   requirements: string;
   url: string;
-  isPopular?: boolean;
-  isBestBonus?: boolean;
+  sourceLabel?: string;
+  verificationStatus?: 'verified' | 'needs_refresh';
 }
 
 const getCuratedBankOffers = (lang: Language): BankAccountOffer[] => {
@@ -37,193 +41,248 @@ const getCuratedBankOffers = (lang: Language): BankAccountOffer[] => {
   return [
     {
       id: 'revolut-standard',
-      name: isDe ? 'Revolut – Modernes Mehrwährungskonto' : 'Revolut – Nowoczesne Konto Wielowalutowe',
+      name: isDe ? 'Revolut – Mehrwährungskonto' : 'Revolut – Konto Wielowalutowe',
       bankName: 'Revolut',
       category: 'bonus',
       monthlyFee: '0 zł',
       cardFee: '0 zł',
       cashBonus: isDe ? 'Bis zu 150 zł Empfehlungsprämie' : 'Do 150 zł premii polecającej',
-      interestRate: isDe ? 'bis 5,2% auf dem Sparkonto' : 'do 5.2% na koncie oszczędnościowym',
+      bonusTypeLabel: isDe ? 'Aktionsprämie (Bedingungen)' : 'Premia warunkowa (regulamin)',
+      interestRate: isDe ? 'bis 5,2% (Aktionsangabe)' : 'do 5,2% (wartość katalogowa)',
       highlights: isDe
         ? [
-            'Wechsel von über 30 Währungen ohne Spread an Werktagen',
-            'Kostenlose Geldabhebungen an Geldautomaten weltweit',
+            'Wechsel von über 30 Währungen an Werktagen laut Tarif',
+            'Abhebungen bis zum Tariflimit gebührenfrei',
             'Sofortüberweisungen per Telefonnummer und Kostenteilung',
-            'Über 70 Millionen Nutzer weltweit'
           ]
         : [
-            'Wymiana ponad 30 walut bez spreadu w dni robocze',
-            'Darmowe wypłaty z bankomatów na całym świecie',
-            'Błyskawiczne przelewy na numer telefonu i split rachunków',
-            'Ponad 70 milionów użytkowników'
+            'Wymiana ponad 30 walut w dni robocze zgodnie z planem',
+            'Wypłaty z bankomatów do limitu darmowego planu',
+            'Przelewy na numer telefonu i dzielenie rachunków',
           ],
-      requirements: isDe ? 'Online-Identitätsprüfung in 5 Minuten' : 'Weryfikacja tożsamości online w 5 minut',
+      requirements: isDe
+        ? 'Online-Identitätsprüfung und Erfüllung der Aktionsbedingungen'
+        : 'Weryfikacja tożsamości online i spełnienie warunków regulaminu promocji',
       url: '/api/go?offerId=revolut-standard&source=accounts',
-      isPopular: true,
-      isBestBonus: true
+      sourceLabel: isDe ? 'Redaktionskatalog' : 'Katalog redakcyjny',
+      verificationStatus: 'needs_refresh',
     },
     {
       id: 'mbank-ekonto',
-      name: isDe ? 'eKonto do usług – mBank' : 'eKonto do usług – mBank',
+      name: 'eKonto do usług – mBank',
       bankName: 'mBank',
       category: 'bonus',
       monthlyFee: '0 zł',
       cardFee: isDe ? '0 zł (ab 350 zł Kartenzahlungen)' : '0 zł (przy min. 350 zł płatności)',
-      cashBonus: isDe ? 'Bis zu 550 zł Geldprämie' : 'Nawet 550 zł premii gotówkowej',
-      interestRate: isDe ? 'bis 7,0% für Sparziele' : 'do 7.0% na cele oszczędnościowe',
+      cashBonus: isDe ? 'Bis zu 550 zł Geldprämie' : 'Do 550 zł premii gotówkowej',
+      bonusTypeLabel: isDe ? 'Direktprämie in Teilbeträgen' : 'Premia wypłacana w transzach',
+      interestRate: isDe ? 'Aktionszins für Sparziele' : 'Oprocentowanie promocyjne na cele',
       highlights: isDe
         ? [
             '0 zł Kontoführungsgebühr',
-            '0 zł für BLIK-Abhebungen an allen Automaten in Polen',
-            'Eine der bestbewerteten Banking-Apps in Polen',
-            'Schnelles Bezahlen mit Apple Pay, Google Pay, Garmin Pay'
+            '0 zł für BLIK-Abhebungen laut Gebührenverzeichnis',
+            'Mobile App mit Apple Pay, Google Pay und Garmin Pay',
           ]
         : [
             '0 zł za prowadzenie rachunku',
-            '0 zł za wypłaty BLIK ze wszystkich bankomatów w Polsce',
-            'Jedna z najwyżej ocenianych aplikacji bankowych w PL',
-            'Szybkie płatności Apple Pay, Google Pay, Garmin Pay'
+            '0 zł za wypłaty BLIK zgodnie z tabelą opłat i limitów',
+            'Aplikacja mobilna z Apple Pay, Google Pay i Garmin Pay',
           ],
       requirements: isDe
-        ? 'Kontoeröffnung per Selfie oder e-Dowód + mind. 5 Kartenzahlungen'
-        : 'Otwarcie konta przez selfie lub e-Dowód + min. 5 płatności kartą',
+        ? 'Online-Eröffnung und mind. 5 Kartenzahlungen pro Monat'
+        : 'Otwarcie konta online + aktywność kartą zgodnie z regulaminem',
       url: '/api/go?offerId=mbank-ekonto&source=accounts',
-      isPopular: true
+      sourceLabel: isDe ? 'Redaktionskatalog' : 'Katalog redakcyjny',
+      verificationStatus: 'needs_refresh',
     },
     {
       id: 'pekao-przekorzystne',
       name: 'Konto Przekorzystne – Bank Pekao S.A.',
       bankName: 'Bank Pekao S.A.',
       category: 'bonus',
-      monthlyFee: isDe ? '0 zł bedingungslos' : '0 zł bezwarunkowo',
-      cardFee: isDe ? '0 zł (bei 1 Zahlung & 500 zł Eingang)' : '0 zł (przy 1 płatności i wpływie 500 zł)',
-      cashBonus: isDe ? 'Bis 300 zł Prämie + bis 2.400 zł in Aktionen' : 'Do 300 zł premii + do 2400 zł w promocjach',
-      interestRate: isDe ? '7,0% auf dem Sparkonto' : '7.0% na Koncie Oszczędnościowym',
+      monthlyFee: isDe ? '0 zł (ohne Bedingungen)' : '0 zł bezwarunkowo',
+      cardFee: isDe
+        ? '0 zł (bei 1 Zahlung & 500 zł Eingang)'
+        : '0 zł (przy 1 płatności i wpływie 500 zł)',
+      cashBonus: isDe
+        ? 'Bis 300 zł Startbonus + bis 2.400 zł in Kombivorteilen'
+        : 'Do 300 zł premii startowej + do 2400 zł w promocjach łączonych',
+      bonusTypeLabel: isDe ? 'Kombi-Paket (Bedingungen)' : 'Pakiet łączony (wiele warunków)',
+      interestRate: isDe ? 'Aktionszins laut Banktabelle' : 'Wartość promocyjna wg tabeli banku',
       highlights: isDe
         ? [
-            '0 zł für Kontoführung und goldene Mehrwährungskarte',
-            'Abhebungen an allen Geldautomaten in Polen und im Ausland',
-            'Hohe 7,0% p.a. auf dem Sparkonto',
-            'Komfortable PeoPay-App mit biometrischer Freigabe'
+            '0 zł Kontoführung laut Tarif',
+            'Mehrwährungskarte mit App-Freigabe',
+            'Mobiles Banking in der PeoPay-App',
           ]
         : [
-            '0 zł za prowadzenie konta i złotą kartę wielowalutową',
-            'Wypłaty ze wszystkich bankomatów w Polsce i za granicą',
-            'Wysokie 7.0% w skali roku na Koncie Oszczędnościowym',
-            'Wygodna aplikacja PeoPay z autoryzacją biometryczną'
+            '0 zł za prowadzenie konta zgodnie z tabelą opłat',
+            'Karta wielowalutowa i zarządzanie w aplikacji PeoPay',
+            'Dostęp do konta oszczędnościowego w promocjach banku',
           ],
       requirements: isDe
-        ? 'Online-Kontoeröffnung per Selfie oder e-Dowód und Kartenaktivität'
-        : 'Otwarcie konta online przez selfie lub e-Dowód i aktywność kartą',
+        ? 'Online-Eröffnung per Selfie oder e-Dowód und Kartenaktivität'
+        : 'Otwarcie konta online i spełnienie warunków aktywności w promocji',
       url: '/api/go?offerId=pekao-przekorzystne&source=accounts',
-      isBestBonus: true
+      sourceLabel: isDe ? 'Redaktionskatalog' : 'Katalog redakcyjny',
+      verificationStatus: 'needs_refresh',
     },
     {
       id: 'pko-konto-za-zero',
       name: 'PKO Konto za Zero – PKO Bank Polski',
       bankName: 'PKO Bank Polski',
       category: 'personal',
-      monthlyFee: isDe ? '0 zł bedingungslos' : '0 zł bezwarunkowo',
-      cardFee: isDe ? '0 zł (bei 5 Karten-/BLIK-Zahlungen)' : '0 zł (przy 5 płatnościach kartą/BLIK)',
-      cashBonus: isDe ? 'Bis zu 900 zł in Boni & Cashback' : 'Nawet do 900 zł w bonusach i zwrotach',
-      interestRate: isDe ? '4,0% auf Konto Oszczędnościowe Plus' : '4.0% na Koncie Oszczędnościowym Plus',
+      monthlyFee: isDe ? '0 zł (ohne Bedingungen)' : '0 zł bezwarunkowo',
+      cardFee: isDe
+        ? '0 zł (bei 5 Karten-/BLIK-Zahlungen)'
+        : '0 zł (przy 5 płatnościach kartą/BLIK)',
+      cashBonus: isDe
+        ? 'Bis zu 900 zł in Boni & Cashback (kombiniert)'
+        : 'Do 900 zł w bonusach i zwrotach (pakiet łączony)',
+      bonusTypeLabel: isDe ? 'Cashback + Zusatzbedingungen' : 'Premie łączone + cashback',
+      interestRate: isDe ? 'Sparkonto nach Tarif' : 'Konto Oszczędnościowe Plus wg tabeli',
       highlights: isDe
         ? [
-            '0 zł Kontoführung ohne zusätzliche Bedingungen',
-            'Zugang zum größten Filial- und Automatennetz in Polen',
-            'Mehrfach ausgezeichnete IKO-App für Geschwindigkeit & Komfort',
-            'Rabatte und Vorteile im PKO-Treueprogramm'
+            '0 zł Kontoführung ohne Mindesteingang',
+            'Breites Filial- und Geldautomatennetz in Polen',
+            'IKO-App für Überweisungen, BLIK und Karteneinstellungen',
           ]
         : [
             '0 zł za prowadzenie rachunku bez dodatkowych warunków',
-            'Dostęp do największej sieci oddziałów i bankomatów w Polsce',
-            'Aplikacja IKO wielokrotnie nagradzana za szybkość i wygodę',
-            'Zniżki i rabaty w programie lojalnościowym PKO'
+            'Szeroka sieć oddziałów i bankomatów w Polsce',
+            'Aplikacja IKO do płatności BLIK i zarządzania kartą',
           ],
-      requirements: isDe ? 'Online-Antrag und bargeldlose Transaktionen' : 'Złożenie wniosku online i transakcje bezgotówkowe',
+      requirements: isDe
+        ? 'Online-Antrag und bargeldlose Transaktionen laut Aktionsregeln'
+        : 'Wniosek online i transakcje bezgotówkowe wg regulaminu',
       url: '/api/go?offerId=pko-konto-za-zero&source=accounts',
-      isPopular: true
+      sourceLabel: isDe ? 'Redaktionskatalog' : 'Katalog redakcyjny',
+      verificationStatus: 'needs_refresh',
     },
     {
       id: 'velobank-konto',
-      name: isDe ? 'VeloKonto – Banking mit Cashback' : 'VeloKonto – Bankowość z Cashbackiem',
+      name: isDe ? 'VeloKonto – Konto mit Cashback' : 'VeloKonto – Konto z Cashbackiem',
       bankName: 'VeloBank',
       category: 'savings',
-      monthlyFee: isDe ? '0 zł bedingungslos' : '0 zł bezwarunkowo',
+      monthlyFee: isDe ? '0 zł (ohne Bedingungen)' : '0 zł bezwarunkowo',
       cardFee: isDe ? '0 zł (bei 5 Zahlungen)' : '0 zł (przy 5 płatnościach)',
-      cashBonus: isDe ? 'Bis 650 zł Rückerstattung (5% Cashback)' : 'Do 650 zł zwrotu (cashback 5%)',
-      interestRate: isDe ? '7,5% auf flexiblem Sparkonto' : '7.5% na Elastycznym Koncie Oszczędnościowym',
+      cashBonus: isDe
+        ? 'Bis 650 zł Rückerstattung (5% Cashback)'
+        : 'Do 650 zł zwrotu (cashback 5%)',
+      bonusTypeLabel: isDe ? 'Einzelmechanismus Cashback' : 'Jeden mechanizm: zwrot cashback',
+      interestRate: isDe ? 'Aktionszins auf Sparkonto' : 'Oprocentowanie promocyjne wg tabeli',
       highlights: isDe
         ? [
-            'Einer der höchsten Sparzinssätze am Markt',
-            'Bis zu 5% Cashback auf Alltagseinkäufe mit Karte oder Smartphone',
-            'Keine versteckten Gebühren für Standardtransaktionen',
-            'Monatliche Zinsgutschrift direkt aufs Konto'
+            'Kombination aus Girokonto und flexiblem Sparkonto',
+            'Cashback-Programm für berechtigte Kartenzahlungen (bis Limit)',
+            'Monatliche Zinsgutschrift gemäß Kontovertrag',
           ]
         : [
-            'Zdecydowanie najwyższe oprocentowanie oszczędności na rynku',
-            'Aż 5% zwrotu za codzienne zakupy kartą lub telefonem',
-            'Brak ukrytych opłat za podstawowe operacje',
-            'Wypłata odsetek co miesiąc na Twoje konto'
+            'Połączenie rachunku osobistego z elastycznym kontem oszczędnościowym',
+            'Program zwrotu cashback za zakupy kartą do limitu promocji',
+            'Miesięczna kapitalizacja odsetek zgodnie z umową',
           ],
-      requirements: isDe ? 'Marketingeinwilligungen und monatliche Kartenzahlungen' : 'Wyrażenie zgód marketingowych i comiesięczne zakupy kartą',
+      requirements: isDe
+        ? 'Marketingeinwilligungen und monatliche Kartenzahlungen'
+        : 'Zgody marketingowe i comiesięczne płatności kartą',
       url: '/api/go?offerId=velobank-konto&source=accounts',
-      isBestBonus: true
+      sourceLabel: isDe ? 'Redaktionskatalog' : 'Katalog redakcyjny',
+      verificationStatus: 'needs_refresh',
     },
     {
       id: 'millennium-360',
-      name: isDe ? 'Millennium 360° – Universalkonto' : 'Millennium 360° – Uniwersalne Konto',
+      name: 'Millennium 360° – Bank Millennium',
       bankName: 'Bank Millennium',
       category: 'personal',
-      monthlyFee: isDe ? '0 zł bedingungslos' : '0 zł bezwarunkowo',
+      monthlyFee: isDe ? '0 zł (ohne Bedingungen)' : '0 zł bezwarunkowo',
       cardFee: isDe ? '0 zł (ab 5 Zahlungen)' : '0 zł (przy min. 5 płatnościach)',
-      cashBonus: isDe ? 'Bis zu 1.000 zł Prämie in Aktionen' : 'Nawet do 1000 zł premii w promocjach',
-      interestRate: isDe ? '6,0% bis 100.000 zł' : '6.0% do 100 000 zł',
+      cashBonus: isDe
+        ? 'Bis zu 1.000 zł in Aktionsprämien'
+        : 'Do 1000 zł w promocjach (łączone warunki)',
+      bonusTypeLabel: isDe ? 'Kombi-Aktion' : 'Promocja łączona',
+      interestRate: isDe ? 'Aktionszins bis Limit' : 'Oprocentowanie wg aktualnej edycji',
       highlights: isDe
         ? [
-            '0 zł an allen Automaten in Polen und weltweit (nach 5 Zahlungen)',
-            'Währungspaket ohne Umrechnungsgebühr bis 1.000 zł/Monat',
-            'Cashback-Programm in Partner-Shops über Goodie',
-            'Bequeme Abo-Verwaltung direkt in der App'
+            'Geldautomaten weltweit nach 5 Zahlungen im Monat',
+            'Währungspaket bis Monatslimit ohne Aufschlag',
+            'Abo-Verwaltung und Goodie-Cashback in der App',
           ]
         : [
-            '0 zł za wszystkie bankomaty w Polsce i na świecie (po 5 płatnościach)',
-            'Pakiet walutowy bez prowizji za przewalutowanie do 1000 zł/mc',
-            'Program zwrotów za zakupy w sklepach partnerskich Goodie',
-            'Wygodne zarządzanie subskrypcjami w aplikacji'
+            'Wypłaty z bankomatów po spełnieniu warunku 5 płatności',
+            'Pakiet walutowy do miesięcznego limitu bez prowizji',
+            'Zarządzanie subskrypcjami i zwrotami w aplikacji',
           ],
-      requirements: isDe ? 'Aktivierung der Mobile-App und Kontoeingang' : 'Aktywacja aplikacji mobilnej i zasilenie konta',
-      url: '/api/go?offerId=millennium-360&source=accounts'
+      requirements: isDe
+        ? 'Aktivierung der Mobile-App und regelmäßiger Kontoeingang'
+        : 'Aktywacja aplikacji mobilnej i spełnienie warunków zasilenia',
+      url: '/api/go?offerId=millennium-360&source=accounts',
+      sourceLabel: isDe ? 'Redaktionskatalog' : 'Katalog redakcyjny',
+      verificationStatus: 'needs_refresh',
     },
     {
       id: 'alior-konto',
-      name: isDe ? 'Alior Konto mit Prämien – Alior Bank' : 'Alior Konto z Nagrodami – Alior Bank',
+      name: 'Alior Konto – Alior Bank',
       bankName: 'Alior Bank',
       category: 'bonus',
-      monthlyFee: isDe ? '0 zł (ab 1.500 zł Geldeingang)' : '0 zł (przy wpływie min. 1500 zł)',
-      cardFee: isDe ? '0 zł (ab 300 zł Zahlungen)' : '0 zł (przy płatnościach min. 300 zł)',
-      cashBonus: isDe ? 'Bis 1.300 zł Gesamtvorteile & Prämien' : 'Do 1300 zł łącznych korzyści i premii',
-      interestRate: isDe ? '5,5% auf dem Sparkonto' : '5.5% na koncie oszczędnościowym',
+      monthlyFee: isDe
+        ? '0 zł (ab 1.500 zł Geldeingang)'
+        : '0 zł (przy wpływie min. 1500 zł)',
+      cardFee: isDe
+        ? '0 zł (ab 300 zł Zahlungen)'
+        : '0 zł (przy płatnościach min. 300 zł)',
+      cashBonus: isDe
+        ? 'Bis 1.300 zł Gesamtvorteile (mehrteilige Aktion)'
+        : 'Do 1300 zł łącznych korzyści (akcja wieloetapowa)',
+      bonusTypeLabel: isDe ? 'Mehrteiliges Aktionspaket' : 'Pakiet wieloetapowy',
+      interestRate: isDe ? 'Sparkonto laut Tarif' : 'Konto oszczędnościowe wg tabeli',
       highlights: isDe
         ? [
-            '11 kostenlose Zusatzvorteile flexibel in der App wählbar',
-            'Keine Umrechnungsgebühren bei Auslandszahlungen',
-            'Kostenlose Ein- und Auszahlungen in Alior-Bank-Filialen',
-            'Bezahlen per Smartphone, Smartwatch und BLIK-Code'
+            'Zusatzvorteile flexibel in der App auswählbar',
+            'Bargeldlose Zahlungen per Karte, Telefon und BLIK',
+            'Ein- und Auszahlungen in Alior-Filialen',
           ]
         : [
-            '11 bezpłatnych korzyści do elastycznego wyboru w aplikacji',
-            'Brak prowizji za przewalutowanie przy płatnościach zagranicznych',
-            'Darmowe wpłaty i wypłaty w oddziałach Alior Banku',
-            'Płatności telefonem, zegarkiem i kodami BLIK'
+            'Elastyczny wybór korzyści dodatkowych w aplikacji',
+            'Płatności kartą, telefonem, zegarkiem i kodami BLIK',
+            'Wpłaty i wypłaty w oddziałach banku',
           ],
-      requirements: isDe ? 'Online-Kontoeröffnung und regelmäßiger monatlicher Geldeingang' : 'Otwarcie konta online i regularne comiesięczne zasilenie',
-      url: '/api/go?offerId=alior-konto&source=accounts'
-    }
+      requirements: isDe
+        ? 'Online-Kontoeröffnung und regelmäßiger monatlicher Geldeingang'
+        : 'Otwarcie konta online i regularny wpływ na rachunek',
+      url: '/api/go?offerId=alior-konto&source=accounts',
+      sourceLabel: isDe ? 'Redaktionskatalog' : 'Katalog redakcyjny',
+      verificationStatus: 'needs_refresh',
+    },
   ];
 };
 
+function toModalOffer(account: BankAccountOffer): Offer {
+  return {
+    id: account.id,
+    name: account.name,
+    category: account.bankName,
+    url: account.url,
+    features: account.highlights,
+    params: {
+      Prowadzenie: account.monthlyFee,
+      Karta: account.cardFee,
+      ...(account.cashBonus ? { Premia: account.cashBonus } : {}),
+      ...(account.interestRate ? { Oszczędności: account.interestRate } : {}),
+    },
+    comment: account.requirements,
+    sourceLabel: account.sourceLabel || 'Katalog redakcyjny',
+    verificationStatus: account.verificationStatus || 'needs_refresh',
+    bonusBreakdown: account.bonusTypeLabel
+      ? `${account.bonusTypeLabel}: ${account.cashBonus || ''}`
+      : account.cashBonus,
+    keyFees: `Prowadzenie: ${account.monthlyFee} • Karta: ${account.cardFee}`,
+    totalCostNote: account.requirements,
+    isAffiliate: true,
+  };
+}
+
 export const BankAccountsHub: React.FC = () => {
+  const navigate = useNavigate();
   const { language, tr, locale } = useLanguage();
   const curatedOffers = useMemo(() => getCuratedBankOffers(language), [language]);
 
@@ -234,71 +293,68 @@ export const BankAccountsHub: React.FC = () => {
         const parsed = JSON.parse(raw);
         return {
           filter: (parsed.filter as 'all' | 'bonus' | 'savings' | 'personal') || 'all',
-          spend: typeof parsed.spend === 'number' ? parsed.spend : 1500
+          spend: typeof parsed.spend === 'number' ? parsed.spend : 1500,
         };
       }
-    } catch {}
+    } catch {
+      // ignore storage errors
+    }
     return { filter: 'all' as const, spend: 1500 };
   }, []);
 
   const [filter, setFilter] = useState<'all' | 'bonus' | 'savings' | 'personal'>(savedKonta.filter);
   const [searchQuery, setSearchQuery] = useState('');
   const [estimatedMonthlySpend, setEstimatedMonthlySpend] = useState<number>(savedKonta.spend);
+  const [selectedModalOffer, setSelectedModalOffer] = useState<Offer | null>(null);
+  const [liveAccountOffers, setLiveAccountOffers] = useState<BankAccountOffer[]>([]);
 
   useEffect(() => {
     try {
-      localStorage.setItem('rf24_konta_state', JSON.stringify({
-        filter,
-        spend: estimatedMonthlySpend,
-        updatedAt: Date.now()
-      }));
-      const filterLabel = filter === 'bonus'
-        ? tr('Premie', 'Prämien')
-        : filter === 'savings'
-        ? tr('Oszczędnościowe', 'Sparkonten')
-        : filter === 'personal'
-        ? tr('Osobiste', 'Girokonten')
-        : tr('Wszystkie', 'Alle');
+      localStorage.setItem(
+        'rf24_konta_state',
+        JSON.stringify({
+          filter,
+          spend: estimatedMonthlySpend,
+          updatedAt: Date.now(),
+        })
+      );
+      const filterLabel =
+        filter === 'bonus'
+          ? tr('Premie', 'Prämien')
+          : filter === 'savings'
+          ? tr('Oszczędnościowe', 'Sparkonten')
+          : filter === 'personal'
+          ? tr('Osobiste', 'Girokonten')
+          : tr('Wszystkie', 'Alle');
       recordCalculationVisit({
         route: '/konta',
-        title: tr('Hub Kont Bankowych', 'Bankkonten-Hub'),
+        title: tr('Porównanie Kont Bankowych', 'Bankkonten-Vergleich'),
         badge: tr('Konta', 'Konten'),
         summary: `${tr('Kategoria', 'Kategorie')}: ${filterLabel} • ${tr('Wydatki', 'Ausgaben')}: ${estimatedMonthlySpend.toLocaleString(locale)} zł/${tr('mc', 'Mon.')}`,
-        updatedAt: Date.now()
+        updatedAt: Date.now(),
       });
       notifyPreferencesUpdated();
-    } catch {}
-  }, [filter, estimatedMonthlySpend, language, locale]);
+    } catch {
+      // ignore
+    }
+  }, [filter, estimatedMonthlySpend, language, locale, tr]);
 
-  // Obliczenie szacowanego rocznego zysku na premiach i cashbacku
-  const calculateYearlyBenefit = (monthlySpend: number) => {
-    const welcomeBonus = 500;
-    const cashback = Math.min(600, Math.round(monthlySpend * 0.02 * 12));
-    const savedFees = 120;
-    return welcomeBonus + cashback + savedFees;
+  // Illustrative annual benefit estimate (clearly labeled as conditional)
+  const calculateIllustrativeBenefit = (monthlySpend: number) => {
+    const cashbackCap = Math.min(600, Math.round(monthlySpend * 0.02 * 12));
+    return {
+      cashbackCap,
+      noteTotal: cashbackCap + 300,
+    };
   };
+
+  const illustrative = calculateIllustrativeBenefit(estimatedMonthlySpend);
 
   const handleShowBonusAccounts = () => {
     setFilter('bonus');
     const el = document.getElementById('bank-offers-list');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth' });
-    }
+    if (el) el.scrollIntoView({ behavior: 'smooth' });
   };
-
-  const getAccountOfferHref = (offerId?: string, directUrl?: string) => {
-    const cleanId = offerId?.trim();
-    if (cleanId) {
-      return `/api/go?offerId=${encodeURIComponent(cleanId)}&source=accounts`;
-    }
-    const rawUrl = directUrl?.trim();
-    if (rawUrl && (/^https?:\/\//i.test(rawUrl) || rawUrl.startsWith('/api/go'))) {
-      return rawUrl;
-    }
-    return '/api/go?offerId=revolut-standard&source=accounts';
-  };
-
-  const [liveAccountOffers, setLiveAccountOffers] = useState<BankAccountOffer[]>([]);
 
   useEffect(() => {
     let isMounted = true;
@@ -307,367 +363,365 @@ export const BankAccountsHub: React.FC = () => {
         const fetched = await fetchOffersFromApi({ goal: 'account' });
         if (isMounted && Array.isArray(fetched) && fetched.length > 0) {
           const mapped: BankAccountOffer[] = fetched
-            .filter(o => !curatedOffers.some(c => c.id === o.id))
-            .map(o => ({
+            .filter((o) => !curatedOffers.some((c) => c.id === o.id))
+            .map((o) => ({
               id: o.id,
               name: o.name,
               bankName: o.name.split('–')[0]?.split('-')[0]?.trim() || 'Bank',
               category: o.category?.toLowerCase().includes('oszczędn') ? 'savings' : 'personal',
-              monthlyFee: o.params?.['prowadzenie'] || o.params?.['opłata'] || '0 zł',
-              cardFee: o.params?.['karta'] || '0 zł',
-              cashBonus: o.comment || tr('Sprawdzona oferta', 'Geprüftes Angebot'),
+              monthlyFee: o.params?.['prowadzenie'] || o.params?.['opłata'] || 'Sprawdź w tabeli',
+              cardFee: o.params?.['karta'] || 'Sprawdź w tabeli',
+              cashBonus: o.comment || undefined,
+              bonusTypeLabel: o.bonusBreakdown,
               interestRate: o.params?.['oprocentowanie'] || undefined,
-              highlights: o.features && o.features.length > 0 ? o.features : [
-                tr('Szybkie otwarcie konta przez internet', 'Schnelle Online-Kontoeröffnung'),
-                tr('0 zł za prowadzenie rachunku', '0 zł Kontoführungsgebühr'),
-                tr('Nowoczesna aplikacja mobilna', 'Moderne Mobile-Banking-App')
-              ],
-              requirements: tr('Złożenie wniosku online z dowodem osobistym', 'Online-Antrag mit Personalausweis'),
-              url: `/api/go?offerId=${encodeURIComponent(o.id)}&source=accounts`
+              highlights:
+                o.features && o.features.length > 0
+                  ? o.features
+                  : [tr('Szczegóły i opłaty w dokumentach banku', 'Details in den Bankunterlagen')],
+              requirements: tr(
+                'Warunki aktywności określa regulamin promocji danego banku',
+                'Bedingungen laut Aktionsreglement der jeweiligen Bank'
+              ),
+              url: `/api/go?offerId=${encodeURIComponent(o.id)}&source=accounts`,
+              sourceLabel: o.sourceLabel || 'Katalog API',
+              verificationStatus: o.verificationStatus || 'needs_refresh',
             }));
           setLiveAccountOffers(mapped);
         }
-      } catch (e) {
-        console.error('Błąd pobierania ofert dla kont bankowych:', e);
+      } catch {
+        // silent fallback to curated catalog
       }
     }
     loadLiveAccounts();
-    return () => { isMounted = false; };
-  }, [curatedOffers]);
+    return () => {
+      isMounted = false;
+    };
+  }, [curatedOffers, tr]);
 
-  const allAccountOffers = useMemo(() => {
-    return [...curatedOffers, ...liveAccountOffers];
-  }, [curatedOffers, liveAccountOffers]);
+  const allAccountOffers = useMemo(
+    () => [...curatedOffers, ...liveAccountOffers],
+    [curatedOffers, liveAccountOffers]
+  );
 
-  const filteredOffers = allAccountOffers.filter(offer => {
+  const filteredOffers = allAccountOffers.filter((offer) => {
     if (filter !== 'all' && offer.category !== filter && !(filter === 'bonus' && offer.cashBonus)) {
       return false;
     }
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      const match = offer.name.toLowerCase().includes(q) || 
-                    offer.bankName.toLowerCase().includes(q) ||
-                    offer.highlights.some(h => h.toLowerCase().includes(q));
+      const match =
+        offer.name.toLowerCase().includes(q) ||
+        offer.bankName.toLowerCase().includes(q) ||
+        offer.highlights.some((h) => h.toLowerCase().includes(q));
       if (!match) return false;
     }
     return true;
   });
 
   return (
-    <div className="w-full max-w-6xl mx-auto space-y-8 py-2 sm:py-4 px-2 sm:px-4 text-white">
-      
-      {/* ========================================================
-          HERO BANNER — KONTA BANKOWE DLA OSÓB PRYWATNYCH
-          ======================================================== */}
-      <section className="relative overflow-hidden rounded-3xl p-6 sm:p-10 bg-[#121217] border border-white/10 shadow-2xl">
-        <div className="relative z-10 max-w-3xl space-y-3">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold uppercase tracking-wider">
-            <Gift size={14} className="animate-bounce" />
-            <span>{tr('Aktualne promocje bankowe i premie powitalne', 'Aktuelle Bankaktionen & Willkommensprämien')}</span>
-          </div>
-
-          <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black tracking-tight text-white leading-tight">
-            {tr('Konta Bankowe i Oszczędności', 'Bankkonten & Ersparnisse')}
-          </h1>
-          <p className="text-base sm:text-xl font-bold text-zinc-300">
-            {tr('Wybierz bezpłatne konto osobiste i odbierz premie na start.', 'Wählen Sie ein kostenloses Girokonto und sichern Sie sich Startprämien.')}
+    <div className="w-full max-w-6xl mx-auto space-y-8 py-2 sm:py-4 text-[#F1F5FF]">
+      {/* HERO */}
+      <section className="rf-panel p-6 sm:p-10 space-y-5">
+        <div className="max-w-3xl space-y-3">
+          <p className="text-xs font-bold uppercase tracking-widest text-[#22D3EE]">
+            {tr('Konta bankowe i premie', 'Bankkonten & Prämien')}
           </p>
 
-          <p className="text-sm sm:text-base text-zinc-400 leading-relaxed font-normal">
+          <h1 className="font-display text-2xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white leading-tight [text-wrap:balance]">
             {tr(
-              'Porównaj aktualne promocje bankowe w Polsce. Wybierz rachunek z darmowym prowadzeniem, kartą 0 zł i sprawdź warunki premii powitalnych.',
-              'Vergleichen Sie aktuelle Bankaktionen in Polen. Wählen Sie ein Konto mit kostenloser Führung, 0-zł-Karte und prüfen Sie die Prämienbedingungen.'
+              'Porównaj konta osobiste według realnych opłat i warunków premii',
+              'Girokonten nach realen Gebühren und Prämienbedingungen vergleichen'
+            )}
+          </h1>
+
+          <p className="text-sm sm:text-base text-[#A8B8D8] leading-relaxed">
+            {tr(
+              'W zestawieniu rozróżniamy pojedynczą premię gotówkową lub zwrot cashback (np. do 650 zł) od maksymalnych pakietów łączonych (np. do 900–1300 zł), które wymagają spełnienia wielu warunków. Przed przejściem do banku sprawdź szczegóły każdej oferty.',
+              'Wir unterscheiden klar zwischen einzelnen Cashback-Beträgen (z. B. bis 650 zł) und kombinierten Aktionspaketen mit mehreren Bedingungen (z. B. bis 900–1.300 zł).'
             )}
           </p>
+        </div>
 
-          {/* Szybki kalkulator korzyści dla użytkownika */}
-          <div className="pt-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-4 bg-black/50 border border-white/10 p-4 rounded-2xl">
-            <div className="flex-1">
-              <label className="text-[11px] font-bold uppercase text-zinc-400 block mb-1">
-                {tr('Ile miesięcznie wydajesz kartą lub telefonem?', 'Wie viel geben Sie monatlich mit Karte oder Handy aus?')}
-              </label>
-              <div className="flex items-center gap-3">
-                <input 
-                  type="range" 
-                  min="500" 
-                  max="5000" 
-                  step="250"
-                  value={estimatedMonthlySpend}
-                  onChange={(e) => setEstimatedMonthlySpend(Number(e.target.value))}
-                  className="w-full accent-[#DC143C] cursor-pointer"
-                />
-                <span className="text-sm font-black text-white shrink-0 min-w-[85px] text-right">
-                  {estimatedMonthlySpend.toLocaleString(locale)} zł
-                </span>
-              </div>
-            </div>
-
-            <div className="sm:border-l border-white/10 sm:pl-4 flex flex-col justify-center gap-1.5 min-w-[200px]">
-              <div>
-                <span className="text-[10px] uppercase font-bold text-emerald-400 block">
-                  {tr('Twój szacowany zysk rocznie:', 'Ihr geschätzter Jahresvorteil:')}
-                </span>
-                <span className="text-lg sm:text-xl font-black text-emerald-400">
-                  +{calculateYearlyBenefit(estimatedMonthlySpend).toLocaleString(locale)} zł
-                </span>
-                <span className="text-[10px] text-zinc-400 block leading-tight">
-                  {tr('(premia startowa + cashback + 0 zł opłat)', '(Startprämie + Cashback + 0 zł Gebühren)')}
-                </span>
-              </div>
-              <button
-                onClick={handleShowBonusAccounts}
-                className="mt-1 px-3.5 py-2 rounded-xl bg-[#DC143C] hover:bg-[#b01030] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-[#DC143C]/30 transition-all cursor-pointer active:scale-95"
-              >
-                <span>{tr('Wybierz konto z premią', 'Konto mit Prämie wählen')}</span>
-                <ArrowRight size={13} />
-              </button>
+        {/* Illustrative benefit estimator */}
+        <div className="p-4 sm:p-5 rounded-2xl bg-[#060D1F]/80 border border-white/[0.08] flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
+          <div className="flex-1 space-y-2">
+            <label htmlFor="konta-spend" className="text-xs font-semibold text-[#C7D4EE] block">
+              {tr(
+                'Szacowane miesięczne wydatki kartą lub telefonem (do symulacji cashback):',
+                'Geschätzte monatliche Karten-/Handyausgaben (Cashback-Simulation):'
+              )}
+            </label>
+            <div className="flex items-center gap-3">
+              <input
+                id="konta-spend"
+                type="range"
+                min="500"
+                max="5000"
+                step="250"
+                value={estimatedMonthlySpend}
+                onChange={(e) => setEstimatedMonthlySpend(Number(e.target.value))}
+                className="w-full"
+              />
+              <span className="text-sm font-mono font-bold text-white shrink-0 min-w-[85px] text-right tabular-nums">
+                {estimatedMonthlySpend.toLocaleString(locale)} zł
+              </span>
             </div>
           </div>
+
+          <div className="sm:border-l border-white/[0.08] sm:pl-5 flex flex-col justify-center gap-1.5 min-w-[230px]">
+            <span className="text-[11px] font-semibold text-[#94A8CC]">
+              {tr(
+                'Przykładowy roczny zwrot (2%, limit 600 zł) + 300 zł premii:',
+                'Beispielhafte Rückerstattung (2%, max. 600 zł) + 300 zł Bonus:'
+              )}
+            </span>
+            <span className="font-display text-xl font-extrabold text-[#39FF88] tabular-nums">
+              {tr('do ', 'bis ')}
+              {illustrative.noteTotal.toLocaleString(locale)} zł
+            </span>
+            <span className="text-[10px] text-[#94A8CC]">
+              {tr(
+                'Szacunek orientacyjny — nie jest gwarantowaną wypłatą.',
+                'Orientierungswert – keine garantierte Auszahlung.'
+              )}
+            </span>
+          </div>
+        </div>
+
+        {/* Disclosure strip */}
+        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-400/25 flex items-start gap-2.5 text-xs text-amber-100">
+          <AlertTriangle size={15} className="text-amber-300 shrink-0 mt-0.5" />
+          <p className="leading-relaxed">
+            {tr(AFFILIATE_DISCLOSURE.shortPl, AFFILIATE_DISCLOSURE.shortDe)}{' '}
+            <button
+              type="button"
+              onClick={() => navigate('/metodologia')}
+              className="text-[#22D3EE] hover:text-white underline cursor-pointer"
+            >
+              {tr('Metodyka i aktualność', 'Methodik & Aktualität')}
+            </button>
+          </p>
         </div>
       </section>
 
-      {/* ========================================================
-          FILTRY I WYSZUKIWARKA
-          ======================================================== */}
-      <section id="bank-offers-list" className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 scroll-mt-20">
-        {/* Category Pills */}
+      {/* FILTERS & SEARCH */}
+      <section
+        id="bank-offers-list"
+        className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 scroll-mt-20"
+      >
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 custom-scrollbar">
-          <button
-            onClick={() => setFilter('all')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
-              filter === 'all' 
-                ? 'bg-[#DC143C] text-white shadow-md shadow-[#DC143C]/20' 
-                : 'bg-white/5 hover:bg-white/10 text-zinc-300 border border-white/10'
-            }`}
-          >
-            {tr('Wszystkie oferty', 'Alle Angebote')} ({allAccountOffers.length})
-          </button>
-
-          <button
-            onClick={() => setFilter('bonus')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${
-              filter === 'bonus' 
-                ? 'bg-amber-500 text-black shadow-md shadow-amber-500/20' 
-                : 'bg-white/5 hover:bg-white/10 text-amber-300 border border-amber-500/20'
-            }`}
-          >
-            <Gift size={13} />
-            <span>{tr('Z premią gotówkową', 'Mit Geldprämie')}</span>
-          </button>
-
-          <button
-            onClick={() => setFilter('savings')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${
-              filter === 'savings' 
-                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20' 
-                : 'bg-white/5 hover:bg-white/10 text-emerald-300 border border-emerald-500/20'
-            }`}
-          >
-            <Coins size={13} />
-            <span>{tr('Wysoki procent (Oszczędności)', 'Hohe Zinsen (Sparen)')}</span>
-          </button>
-
-          <button
-            onClick={() => setFilter('personal')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${
-              filter === 'personal' 
-                ? 'bg-white text-black shadow-md' 
-                : 'bg-white/5 hover:bg-white/10 text-zinc-300 border border-white/10'
-            }`}
-          >
-            <CreditCard size={13} />
-            <span>{tr('Konta 0 zł bez warunków', '0-zł-Konten ohne Bedingungen')}</span>
-          </button>
+          {[
+            { id: 'all' as const, label: `${tr('Wszystkie', 'Alle')} (${allAccountOffers.length})`, icon: null },
+            { id: 'bonus' as const, label: tr('Z premią', 'Mit Prämie'), icon: Gift },
+            { id: 'savings' as const, label: tr('Oszczędnościowe', 'Sparen'), icon: Coins },
+            { id: 'personal' as const, label: tr('Osobiste 0 zł', 'Giro 0 zł'), icon: CreditCard },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = filter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilter(tab.id)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer border ${
+                  active
+                    ? 'bg-[#22D3EE]/20 text-[#22D3EE] border-[#22D3EE]/40'
+                    : 'bg-[#0B1733] hover:bg-[#132347] text-[#C7D4EE] border-white/[0.08]'
+                }`}
+              >
+                {Icon && <Icon size={13} />}
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
 
-        {/* Search input */}
-        <div className="relative sm:w-64">
-          <input
-            type="text"
-            placeholder={tr('Szukaj banku lub konta...', 'Bank oder Konto suchen...')}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full px-3.5 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#DC143C]"
-          />
-        </div>
+        <input
+          type="text"
+          placeholder={tr('Szukaj banku lub konta...', 'Bank oder Konto suchen...')}
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          className="sm:w-64 px-3.5 py-2 rounded-xl bg-[#0B1733] border border-white/[0.12] text-xs text-white placeholder:text-[#6E84AE] focus:outline-none focus:border-[#22D3EE]"
+        />
       </section>
 
-      {/* ========================================================
-          LISTA OFERT KONT BANKOWYCH (PROMO CARDS)
-          ======================================================== */}
-      <section className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+      {/* OFFER CARDS (2-step: details modal before partner link) */}
+      <section className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
         {filteredOffers.map((offer) => (
-          <div 
+          <div
             key={offer.id}
-            className={`relative rounded-3xl p-5 sm:p-6 bg-gradient-to-b from-[#18181d] to-[#111116] border transition-all duration-300 flex flex-col justify-between hover:border-white/20 hover:shadow-xl ${
-              offer.isBestBonus ? 'border-amber-500/40 ring-1 ring-amber-500/20' : 'border-white/10'
-            }`}
+            className="rf-panel p-5 sm:p-6 flex flex-col justify-between gap-4"
           >
-            {/* Top Badges */}
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-white/10 text-white border border-white/15">
-                  {offer.bankName}
+            <div className="space-y-3.5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#22D3EE]">
+                    {offer.bankName}
+                  </span>
+                  <h2 className="font-display text-lg font-bold text-white tracking-tight mt-0.5">
+                    {offer.name}
+                  </h2>
+                </div>
+                <span className="text-[10px] font-semibold px-2 py-1 rounded-md bg-amber-500/15 text-amber-200 border border-amber-400/25 shrink-0">
+                  {tr('Wymaga weryfikacji', 'Prüfung erforderlich')}
                 </span>
-
-                {offer.isBestBonus && (
-                  <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-400 text-black flex items-center gap-1 shadow-sm">
-                    <Sparkles size={11} /> {tr('Top Premia', 'Top-Prämie')}
-                  </span>
-                )}
-
-                {offer.isPopular && (
-                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                    Bestseller
-                  </span>
-                )}
               </div>
 
               {offer.cashBonus && (
-                <div className="text-right">
-                  <span className="text-[10px] text-zinc-400 uppercase font-semibold block">{tr('Bonus gotówkowy', 'Geldprämie')}</span>
-                  <span className="text-xs sm:text-sm font-black text-amber-400">{offer.cashBonus}</span>
+                <div className="p-3 rounded-xl bg-[#060D1F]/70 border border-white/[0.07]">
+                  <p className="text-[10px] uppercase tracking-wider font-semibold text-[#94A8CC]">
+                    {offer.bonusTypeLabel || tr('Premia / promocja', 'Prämie / Aktion')}
+                  </p>
+                  <p className="text-sm font-bold text-[#39FF88] mt-0.5">{offer.cashBonus}</p>
                 </div>
               )}
-            </div>
 
-            {/* Title & Core Pricing */}
-            <div className="space-y-3">
-              <h3 className="text-base sm:text-lg font-black text-white tracking-tight">
-                {offer.name}
-              </h3>
-
-              {/* Price Metric Grid */}
-              <div className="grid grid-cols-3 gap-2 p-3 rounded-2xl bg-black/40 border border-white/5 text-center">
-                <div>
-                  <span className="text-[9px] uppercase font-bold text-zinc-400 block">{tr('Prowadzenie', 'Kontoführung')}</span>
-                  <span className="text-xs sm:text-sm font-black text-emerald-400">{offer.monthlyFee}</span>
+              <div className="grid grid-cols-2 gap-2.5 text-xs">
+                <div className="p-2.5 rounded-xl bg-[#060D1F]/50 border border-white/[0.06]">
+                  <span className="text-[10px] text-[#94A8CC] block">
+                    {tr('Prowadzenie', 'Kontoführung')}
+                  </span>
+                  <span className="font-bold text-white">{offer.monthlyFee}</span>
                 </div>
-                <div>
-                  <span className="text-[9px] uppercase font-bold text-zinc-400 block">{tr('Karta', 'Karte')}</span>
-                  <span className="text-xs sm:text-sm font-black text-zinc-200">{offer.cardFee}</span>
-                </div>
-                <div>
-                  <span className="text-[9px] uppercase font-bold text-zinc-400 block">{tr('Oszczędności', 'Zinsen')}</span>
-                  <span className="text-xs sm:text-sm font-black text-amber-300">{offer.interestRate || 'Standard'}</span>
+                <div className="p-2.5 rounded-xl bg-[#060D1F]/50 border border-white/[0.06]">
+                  <span className="text-[10px] text-[#94A8CC] block">
+                    {tr('Karta', 'Karte')}
+                  </span>
+                  <span className="font-bold text-[#C7D4EE]">{offer.cardFee}</span>
                 </div>
               </div>
 
-              {/* Bullet Features */}
-              <ul className="space-y-1.5 pt-1">
+              <ul className="space-y-1.5">
                 {offer.highlights.map((feat, i) => (
-                  <li key={i} className="text-xs text-zinc-300 flex items-start gap-2">
-                    <CheckCircle2 size={14} className="text-emerald-400 shrink-0 mt-0.5" />
+                  <li key={i} className="text-xs text-[#C7D4EE] flex items-start gap-2">
+                    <CheckCircle2 size={14} className="text-[#39FF88] shrink-0 mt-0.5" />
                     <span>{feat}</span>
                   </li>
                 ))}
               </ul>
 
-              {/* Requirements Note */}
-              <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/5 flex items-start gap-2 text-[11px] text-zinc-400">
-                <Info size={13} className="text-zinc-500 shrink-0 mt-0.5" />
-                <span><strong>{tr('Warunek premii:', 'Prämienbedingung:')}</strong> {offer.requirements}</span>
+              <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06] flex items-start gap-2 text-[11px] text-[#A8B8D8]">
+                <Info size={13} className="text-[#22D3EE] shrink-0 mt-0.5" />
+                <span>
+                  <strong className="text-[#C7D4EE]">
+                    {tr('Warunek:', 'Bedingung:')}
+                  </strong>{' '}
+                  {offer.requirements}
+                </span>
               </div>
             </div>
 
-            {/* Bottom CTA Action */}
-            <div className="pt-5 mt-4 border-t border-white/5 flex items-center justify-between gap-3">
-              <span className="text-[10px] text-zinc-500 font-medium">
-                {tr('Bezpieczny wniosek online (szyfrowanie SSL)', 'Sicherer Online-Antrag (SSL-Verschlüsselung)')}
+            <div className="pt-4 border-t border-white/[0.07] flex items-center justify-between gap-3">
+              <span className="text-[11px] text-[#94A8CC]">
+                {offer.sourceLabel || tr('Katalog redakcyjny', 'Redaktionskatalog')}
               </span>
-
-              <a
-                href={getAccountOfferHref(offer.id, offer.url)}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) => e.stopPropagation()}
-                className="px-4 py-2.5 rounded-xl bg-[#DC143C] hover:bg-[#b01030] text-white font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-md shadow-[#DC143C]/20 shrink-0 active:scale-95"
+              <button
+                type="button"
+                onClick={() => {
+                  trackFunnelEvent('offer_terms_opened', {
+                    offerId: offer.id,
+                    category: 'accounts_hub',
+                  });
+                  setSelectedModalOffer(toModalOffer(offer));
+                }}
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-[#22D3EE]/15 hover:bg-[#22D3EE] text-[#22D3EE] hover:text-[#04130A] border border-[#22D3EE]/35 font-bold text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
               >
-                <span>{tr('Otwórz z premią', 'Mit Prämie eröffnen')}</span>
-                <ExternalLink size={13} />
-              </a>
+                <span>{tr('Zobacz warunki i pełne koszty', 'Bedingungen & Kosten')}</span>
+                <ArrowRight size={13} />
+              </button>
             </div>
           </div>
         ))}
       </section>
 
-      {/* ========================================================
-          DORADCA OSOBISTY AI DLA KONT BANKOWYCH
-          ======================================================== */}
-      <section className="rounded-3xl p-6 sm:p-8 bg-gradient-to-br from-[#1a1215] to-[#121217] border border-[#DC143C]/30 shadow-xl flex flex-col md:flex-row items-center justify-between gap-6">
-        <div className="space-y-2 max-w-xl">
-          <div className="inline-flex items-center gap-1.5 text-xs font-black uppercase text-amber-300">
-            <Sparkles size={14} />
-            <span>{tr('Nie wiesz, które konto wybrać?', 'Unsicher, welches Konto am besten passt?')}</span>
+      {/* CTA strip */}
+      <section className="rf-panel p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-5">
+        <div className="space-y-1.5 max-w-xl">
+          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#22D3EE]">
+            <ShieldCheck size={15} />
+            <span>{tr('Jak czytać premie bankowe', 'Kontoprämien richtig einordnen')}</span>
           </div>
-          <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-            {tr('Automatyczny dobór konta z najwyższą premią', 'Automatische Auswahl des Kontos mit höchster Prämie')}
-          </h2>
-          <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+          <h2 className="font-display text-xl font-bold text-white">
             {tr(
-              'Zestawiliśmy banki o najwyższej premii gotówkowej na start (do 650 zł), bezpłatnym prowadzeniu rachunku i 0 zł za wypłaty z bankomatów.',
-              'Wir haben Banken mit den höchsten Startprämien (bis 650 zł), kostenloser Kontoführung und 0 zł Abhebegebühren zusammengestellt.'
+              'Premia 650 zł czy 900 zł? Sprawdź różnicę przed otwarciem konta',
+              '650 zł oder 900 zł? Den Unterschied vorab kennen'
+            )}
+          </h2>
+          <p className="text-xs sm:text-sm text-[#A8B8D8] leading-relaxed">
+            {tr(
+              'Przygotowaliśmy krótki poradnik wyjaśniający okres karencji, wymagane transakcje oraz różnicę między premią gotówkową a pakietem łączonym.',
+              'Unser kurzer Leitfaden erklärt Karenzzeit, Aktivitätsbedingungen und Kombi-Aktionen.'
             )}
           </p>
         </div>
 
-        <button
-          onClick={handleShowBonusAccounts}
-          className="px-6 py-3.5 rounded-xl bg-gradient-to-r from-[#DC143C] to-[#8B0000] hover:opacity-95 text-white font-black text-sm flex items-center gap-2 transition-all cursor-pointer shadow-lg shadow-[#DC143C]/30 active:scale-95 shrink-0 w-full md:w-auto justify-center"
-        >
-          <Zap size={16} />
-          <span>{tr('Pokaż najlepsze konta z bonusem', 'Beste Konten mit Bonus zeigen')}</span>
-          <ArrowRight size={16} />
-        </button>
+        <div className="flex flex-wrap gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => navigate('/poradniki/jak-czytac-premie-za-konto')}
+            className="min-h-[44px] px-4 py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.12] text-white font-semibold text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer"
+          >
+            <span>{tr('Czytaj poradnik', 'Ratgeber lesen')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleShowBonusAccounts}
+            className="rf-btn-primary min-h-[44px] px-5 py-2.5 rounded-xl text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer"
+          >
+            <span>{tr('Filtruj konta z premią', 'Mit Prämie filtern')}</span>
+            <ArrowRight size={15} />
+          </button>
+        </div>
       </section>
 
-      {/* ========================================================
-          SEKCJA EDUKACYJNA (FAQ DLA OSÓB PRYWATNYCH)
-          ======================================================== */}
-      <section className="space-y-4 pt-4">
-        <h2 className="text-lg font-black text-white tracking-tight text-center sm:text-left">
+      {/* FAQ */}
+      <section className="space-y-4">
+        <h2 className="font-display text-lg font-bold text-white">
           {tr('Najczęściej zadawane pytania o promocje bankowe', 'Häufige Fragen zu Bankaktionen')}
         </h2>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <div className="p-4 rounded-2xl bg-white/5 border border-white/5 space-y-1">
-            <div className="font-bold text-white flex items-center gap-1.5">
-              <HelpCircle size={14} className="text-[#DC143C]" />
-              <span>{tr('Czy premia gotówkowa od banku jest opodatkowana?', 'Ist die Geldprämie der Bank steuerpflichtig?')}</span>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+          <div className="rf-panel p-5 space-y-1.5">
+            <div className="font-bold text-white flex items-center gap-1.5 text-sm">
+              <HelpCircle size={15} className="text-[#22D3EE]" />
+              <span>
+                {tr(
+                  'Czy premia gotówkowa od banku jest opodatkowana?',
+                  'Ist eine Bankprämie steuerpflichtig?'
+                )}
+              </span>
             </div>
-            <p className="text-zinc-400 leading-relaxed">
+            <p className="text-[#A8B8D8] leading-relaxed">
               {tr(
-                'Nie. Zgodnie z polskim prawem premie z promocji bankowych dla osób fizycznych (sprzedaż premiowa) są zwolnione z podatku dochodowego PIT do kwoty 2000 zł. Otrzymujesz 100% gotówki na swoje konto.',
-                'Nein. Nach polnischem Steuerrecht sind Bankprämien für Privatpersonen (Prämienverkauf) bis 2.000 zł von der Einkommensteuer (PIT) befreit. Sie erhalten 100 % netto auf Ihr Konto.'
+                'W typowych promocjach sprzedaży premiowej dla osób fizycznych obowiązuje ustawowe zwolnienie z PIT do określonego limitu. Szczegółowe skutki podatkowe zawsze weryfikuj w regulaminie promocji lub u doradcy podatkowego.',
+                'Bei typischen Prämienaktionen für Privatpersonen gelten gesetzliche Freibeträge. Prüfen Sie die steuerlichen Hinweise stets im jeweiligen Aktionsreglement.'
               )}
             </p>
           </div>
-
-          <div className="p-4 rounded-2xl bg-white/5 border border-white/5 space-y-1">
-            <div className="font-bold text-white flex items-center gap-1.5">
-              <HelpCircle size={14} className="text-[#DC143C]" />
-              <span>{tr('Kiedy mogę zamknąć konto bez utraty premii?', 'Wann kann ich das Konto ohne Prämienverlust kündigen?')}</span>
+          <div className="rf-panel p-5 space-y-1.5">
+            <div className="font-bold text-white flex items-center gap-1.5 text-sm">
+              <HelpCircle size={15} className="text-[#22D3EE]" />
+              <span>
+                {tr(
+                  'Kiedy mogę zamknąć konto po wypłacie nagrody?',
+                  'Wann kann das Konto nach Prämienauszahlung gekündigt werden?'
+                )}
+              </span>
             </div>
-            <p className="text-zinc-400 leading-relaxed">
+            <p className="text-[#A8B8D8] leading-relaxed">
               {tr(
-                'Po wypłacie nagrody możesz bez żadnych konsekwencji zachować konto lub je zamknąć. Polskie banki nie nakładają kar za rezygnację z umowy o prowadzenie rachunku.',
-                'Nach Auszahlung der Prämie können Sie das Konto frei behalten oder ohne Gebühren kündigen. Polnische Banken erheben keine Vertragsstrafen für die Kontoschließung.'
+                'Sprawdź w regulaminie promocji, czy bank nie wymaga utrzymania rachunku przez określony czas po wypłacie premii. Po spełnieniu warunków umowę można rozwiązać z zachowaniem okresu wypowiedzenia.',
+                'Prüfen Sie im Reglement eine mögliche Haltefrist nach Auszahlung sowie die reguläre Kündigungsfrist.'
               )}
             </p>
           </div>
         </div>
       </section>
 
-      {/* Informacja prawna / Nota o charakterze informacyjnym */}
-      <section className="pt-4 pb-2 border-t border-white/5">
-        <p className="text-[11px] text-zinc-500 leading-relaxed text-center sm:text-left">
-          {tr(
-            '* Prezentowane warunki ofert, kwoty premii i oprocentowania mają charakter informacyjny i orientacyjny. Rzeczywiste warunki promocji regulują regulaminy poszczególnych banków i instytucji finansowych. Wszelkie zestawienia nie stanowią oferty w rozumieniu art. 66 Kodeksu Cywilnego.',
-            '* Die dargestellten Angebotskonditionen, Prämienbeträge und Zinssätze dienen ausschließlich der unverbindlichen Information. Maßgeblich sind die Teilnahmebedingungen der jeweiligen Bank. Keine Übersicht stellt ein verbindliches Angebot dar.'
-          )}
-        </p>
-      </section>
-
+      <OfferComparisonModal
+        offer={selectedModalOffer}
+        source="accounts_hub"
+        onClose={() => setSelectedModalOffer(null)}
+      />
     </div>
   );
 };

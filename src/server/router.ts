@@ -11,6 +11,14 @@ export interface Offer {
   features?: string[];
   params?: Record<string, string>;
   comment?: string;
+  sourceLabel?: string;
+  verificationStatus?: 'verified' | 'needs_refresh';
+  lastCheckedDate?: string;
+  bonusBreakdown?: string;
+  keyFees?: string;
+  totalCostNote?: string;
+  representativeExample?: string;
+  isAffiliate?: boolean;
 }
 
 // Cache dla pobranych ofert, aby nie obciążać serwera przy każdym zapytaniu
@@ -83,12 +91,17 @@ export async function getLiveOffers(): Promise<Offer[]> {
     const accountBaseOffers: Offer[] = [
       {
         id: "revolut-standard",
-        name: "Revolut – Nowoczesne Konto Wielowalutowe",
+        name: "Revolut – Konto Wielowalutowe",
         category: "konta-osobiste",
         categories: ["konta-osobiste", "konta-oszczednosciowe"],
         url: "https://revolut.com/referral/?referral-code=tomasz52u!APR1-26-AR&geo-redirect",
-        features: ["Wymiana ponad 30 walut bez spreadu", "Darmowe wypłaty z bankomatów", "Do 150 zł premii"],
-        comment: "Wielowalutowe 0 zł"
+        features: ["Wymiana ponad 30 walut w dni robocze bez dodatkowej prowizji w limicie planu", "Wypłaty z bankomatów w limicie planu Standard", "Program poleceń — warunki zmienne"],
+        comment: "Wielowalutowe",
+        sourceLabel: "Link polecający partnera",
+        verificationStatus: "needs_refresh",
+        keyFees: "Plan Standard: 0 zł miesięcznie; limity bezpłatnej wymiany walut i bankomatów według cennika Revolut.",
+        bonusBreakdown: "Ewentualna premia zależy od aktualnej akcji programu poleceń i wymaga weryfikacji przed otwarciem konta.",
+        isAffiliate: true
       },
       {
         id: "mbank-ekonto",
@@ -96,8 +109,13 @@ export async function getLiveOffers(): Promise<Offer[]> {
         category: "konta-osobiste",
         categories: ["konta-osobiste"],
         url: "https://tmlead.pl/redirect/388900_1498",
-        features: ["0 zł za prowadzenie", "0 zł za wypłaty BLIK", "Nawet 550 zł premii"],
-        comment: "Premia do 550 zł"
+        features: ["0 zł za prowadzenie rachunku", "Wypłaty BLIK według regulaminu banku", "Promocja powitalna — sprawdź aktualną edycję"],
+        comment: "Konto osobiste z promocją",
+        sourceLabel: "Katalog partnerski M2M",
+        verificationStatus: "needs_refresh",
+        keyFees: "Sprawdź warunek zwolnienia z opłaty za kartę oraz minimalną kwotę wypłat bez prowizji.",
+        bonusBreakdown: "Premia promocyjna wymaga spełnienia warunków aktywności (np. wpływy i płatności kartą) w określonych miesiącach.",
+        isAffiliate: true
       },
       {
         id: "pekao-przekorzystne",
@@ -105,8 +123,13 @@ export async function getLiveOffers(): Promise<Offer[]> {
         category: "konta-osobiste",
         categories: ["konta-osobiste", "konta-oszczednosciowe"],
         url: "https://tmlead.pl/redirect/388900_1134",
-        features: ["0 zł za prowadzenie i kartę", "Do 300 zł premii na start", "7.0% na koncie oszczędnościowym"],
-        comment: "Bonusy do 2700 zł"
+        features: ["Konto osobiste i karta wielowalutowa", "Pakiet promocji zależny od liczby spełnionych warunków", "Oprocentowanie oszczędności zmienne według edycji"],
+        comment: "Pakiet promocji warunkowych",
+        sourceLabel: "Katalog partnerski M2M",
+        verificationStatus: "needs_refresh",
+        keyFees: "Warunki bezpłatnej karty oraz wypłat zależą od wpływu i liczby płatności w miesiącu.",
+        bonusBreakdown: "Łączna komunikowana wartość promocji obejmuje osobne akcje (otwarcie konta, transakcje, karta lub produkty dodatkowe). Sprawdź regulamin bieżącej edycji.",
+        isAffiliate: true
       },
       {
         id: "pko-konto-za-zero",
@@ -114,8 +137,13 @@ export async function getLiveOffers(): Promise<Offer[]> {
         category: "konta-osobiste",
         categories: ["konta-osobiste"],
         url: "https://tmlead.pl/redirect/388900_3055",
-        features: ["0 zł za konto", "Nawet 900 zł premii i zwrotów", "Aplikacja IKO #1 w Europie"],
-        comment: "Bonus do 900 zł"
+        features: ["0 zł za prowadzenie konta", "Aplikacja mobilna IKO", "Bonusy/zwroty warunkowe (wg bieżącego regulaminu)"],
+        comment: "Zwroty warunkowe",
+        sourceLabel: "Katalog partnerski M2M",
+        verificationStatus: "needs_refresh",
+        keyFees: "Opłata za kartę znoszona po wykonaniu określonej liczby transakcji kartą lub BLIK.",
+        bonusBreakdown: "Kwoty do ok. 900 zł w katalogach historycznych obejmują łączny pakiet zwrotów/cashbacku w czasie — nie są jednorazową premią bezwarunkową.",
+        isAffiliate: true
       },
       {
         id: "velobank-konto",
@@ -123,35 +151,55 @@ export async function getLiveOffers(): Promise<Offer[]> {
         category: "konta-osobiste",
         categories: ["konta-osobiste", "konta-oszczednosciowe"],
         url: "https://tmlead.pl/redirect/388900_2654",
-        features: ["7.5% na koncie oszczędnościowym", "Do 650 zł zwrotu (cashback 5%)", "0 zł bezwarunkowo"],
-        comment: "7.5% oszczędności"
+        features: ["Program zwrotów cashback za wybrane płatności", "Elastyczne konto oszczędnościowe — stawka zmienna", "0 zł za prowadzenie rachunku"],
+        comment: "Cashback za płatności",
+        sourceLabel: "Katalog partnerski M2M",
+        verificationStatus: "needs_refresh",
+        keyFees: "Zwolnienie z opłaty za kartę wymaga regularnych transakcji bezgotówkowych i zgód marketingowych w wybranych edycjach.",
+        bonusBreakdown: "Kwota do ok. 650 zł dotyczy wyłącznie maksymalnego zwrotu (cashback) rozłożonego na okres promocji — różni się od jednorazowej premii gotówkowej.",
+        isAffiliate: true
       },
       {
         id: "millennium-360",
-        name: "Millennium 360° – Uniwersalne Konto",
+        name: "Millennium 360° – Konto Osobiste",
         category: "konta-osobiste",
         categories: ["konta-osobiste"],
         url: "https://tmlead.pl/redirect/388900_2402",
-        features: ["0 zł za bankomaty na świecie", "Pakiet walutowy bez prowizji", "Nawet do 1000 zł w promocjach"],
-        comment: "Premia do 1000 zł"
+        features: ["Płatności walutowe w limicie promocyjnym", "Dostępność bankomatów na warunkach konta", "Promocje zależne od aktywności"],
+        comment: "Konto osobiste",
+        sourceLabel: "Katalog partnerski M2M",
+        verificationStatus: "needs_refresh",
+        keyFees: "Sprawdź aktualny limit bezpłatnych płatności w walutach obcych oraz warunek płatności kartą/BLIK.",
+        bonusBreakdown: "Premia promocyjna wymaga terminowego spełnienia warunków regulaminu i może być dzielona na transze.",
+        isAffiliate: true
       },
       {
         id: "alior-konto",
-        name: "Alior Konto z Nagrodami – Alior Bank",
+        name: "Alior Konto – Alior Bank",
         category: "konta-osobiste",
         categories: ["konta-osobiste"],
         url: "https://tmlead.pl/redirect/388900_2861",
-        features: ["Nagrody do 1300 zł", "Konto oszczędnościowe do 5,5%", "11 korzyści do wyboru"],
-        comment: "Nagrody do 1300 zł"
+        features: ["Pakiet korzyści do wyboru", "Konto oszczędnościowe według bieżącej oferty", "Nagrody w kilku etapach promocji"],
+        comment: "Pakiet korzyści",
+        sourceLabel: "Katalog partnerski M2M",
+        verificationStatus: "needs_refresh",
+        keyFees: "Sprawdź opłatę za dodatkowe korzyści oraz wymagany wpływ/płatności.",
+        bonusBreakdown: "Wyższe kwoty nagród (powyżej 650 zł) są sumą kilku oddzielnych akcji i zwrotów warunkowych.",
+        isAffiliate: true
       },
       {
         id: "santander-konto-jakie-chce",
-        name: "Konto Santander z nagrodami",
+        name: "Konto Santander",
         category: "konta-osobiste",
         categories: ["konta-osobiste"],
         url: "https://tmlead.pl/redirect/388900_3055",
-        features: ["Do 900 zł w bonusach", "Zwrot za rachunki domowe", "0 zł za przelewy natychmiastowe"],
-        comment: "Bonusy do 900 zł"
+        features: ["Zwroty za wybrane rachunki domowe", "Przelewy natychmiastowe według taryfy", "Bonusy etapowe według regulaminu"],
+        comment: "Zwroty za rachunki",
+        sourceLabel: "Katalog partnerski M2M",
+        verificationStatus: "needs_refresh",
+        keyFees: "Opłata za prowadzenie i kartę zależy od aktywności w miesiącu.",
+        bonusBreakdown: "Łączne bonusy zależą od wpływu wynagrodzenia, płatności oraz programu poleceń.",
+        isAffiliate: true
       },
       {
         id: "ing-direct",
@@ -159,8 +207,13 @@ export async function getLiveOffers(): Promise<Offer[]> {
         category: "konta-osobiste",
         categories: ["konta-osobiste"],
         url: "https://tmlead.pl/redirect/388900_1134",
-        features: ["Aplikacja bankowa #1", "Smart Saver cele oszczędnościowe", "Do 500 zł premii"],
-        comment: "Aplikacja #1"
+        features: ["Aplikacja mobilna Moje ING", "Cele oszczędnościowe Smart Saver", "Premia dla nowych klientów wg edycji"],
+        comment: "Konto osobiste",
+        sourceLabel: "Katalog partnerski M2M",
+        verificationStatus: "needs_refresh",
+        keyFees: "Sprawdź miesięczną kwotę płatności zwalniającą z opłaty za kartę.",
+        bonusBreakdown: "Premia uzależniona od warunków nowej edycji promocji i okresu karencji.",
+        isAffiliate: true
       }
     ];
 
@@ -170,7 +223,7 @@ export async function getLiveOffers(): Promise<Offer[]> {
       }
     }
 
-    // Gwarantowane oferty kredytów hipotecznych (Partner M2M)
+    // Gwarantowane oferty kredytów hipotecznych (Partner M2M) — oznaczone do weryfikacji z tabelą banku
     const mortgageBaseOffers: Offer[] = [
       {
         id: "m2m-2160",
@@ -178,9 +231,14 @@ export async function getLiveOffers(): Promise<Offer[]> {
         category: "kredyty-hipoteczne",
         categories: ["kredyty-hipoteczne"],
         url: "https://tmlead.pl/redirect/388900_2160",
-        features: ["Finansowanie do 90% LTV", "0 zł prowizji dla klientów z kontem", "Okres spłaty do 30 lat", "Stałe lub zmienne oprocentowanie"],
+        features: ["Finansowanie do 90% LTV", "Prowizja 0% w wariancie z kontem (wg promocji)", "Okres spłaty do 30 lat", "Stałe lub zmienne oprocentowanie"],
         params: { "rrso": "7.82%", "marża": "od 1.84%", "prowizja": "0%" },
-        comment: "Najniższa marża"
+        comment: "Wariant z kontem i kartą",
+        sourceLabel: "Katalog partnerski M2M",
+        verificationStatus: "needs_refresh",
+        keyFees: "Dodatkowe koszty: wycena nieruchomości, ubezpieczenia wymagane przez bank oraz prowadzenie powiązanych produktów.",
+        totalCostNote: "Parametry orientacyjne z katalogu — potwierdź aktualne RRSO i przykład reprezentatywny na stronie banku przed złożeniem wniosku.",
+        isAffiliate: true
       },
       {
         id: "m2m-2374",
@@ -188,19 +246,29 @@ export async function getLiveOffers(): Promise<Offer[]> {
         category: "kredyty-hipoteczne",
         categories: ["kredyty-hipoteczne"],
         url: "https://tmlead.pl/redirect/388900_2374",
-        features: ["0 zł prowizji na start", "Wakacje kredytowe raz w roku", "Możliwość wcześniejszej spłaty bez opłat", "Do 35 lat kredytowania"],
+        features: ["Prowizja 0 zł w wybranych wariantach", "Wakacje kredytowe zgodnie z umową", "Wcześniejsza spłata według ustawy i umowy", "Do 35 lat kredytowania"],
         params: { "rrso": "7.95%", "prowizja": "0 zł", "wkład własny": "od 10%" },
-        comment: "0 zł prowizji"
+        comment: "Wkład własny od 10%",
+        sourceLabel: "Katalog partnerski M2M",
+        verificationStatus: "needs_refresh",
+        keyFees: "Ubezpieczenie niskiego wkładu (przy 10%), ubezpieczenie nieruchomości i życia oraz wycena.",
+        totalCostNote: "Parametry orientacyjne z katalogu — sprawdź pełny koszt kredytu oraz aktualny przykład reprezentatywny w banku.",
+        isAffiliate: true
       },
       {
         id: "m2m-3042",
-        name: "VeloBank - Kredyt hipoteczny VeloDom ze stałym oprocentowaniem",
+        name: "VeloBank - Kredyt hipoteczny VeloDom (stałe oprocentowanie)",
         category: "kredyty-hipoteczne",
         categories: ["kredyty-hipoteczne"],
         url: "https://tmlead.pl/redirect/388900_3042",
-        features: ["Stałe oprocentowanie przez 5 lat", "Bonus do 5000 zł do Media Expert lub Agata", "Prowizja 0% za udzielenie kredytu"],
-        params: { "rrso": "7.69%", "bonus": "do 5000 zł", "prowizja": "0%" },
-        comment: "Bonus do 5000 zł"
+        features: ["Oprocentowanie okresowo stałe przez 5 lat", "Prowizja 0% za udzielenie wg oferty", "Możliwy bonus partnerski wg regulaminu"],
+        params: { "rrso": "7.69%", "prowizja": "0%" },
+        comment: "Stałe oprocentowanie 5 lat",
+        sourceLabel: "Katalog partnerski M2M",
+        verificationStatus: "needs_refresh",
+        keyFees: "Wycena nieruchomości oraz ewentualne ubezpieczenia według wybranego wariantu.",
+        totalCostNote: "Parametry orientacyjne — aktualne RRSO i całkowitą kwotę do zapłaty potwierdź w dokumencie informacyjnym banku.",
+        isAffiliate: true
       },
       {
         id: "m2m-3043",
@@ -208,9 +276,14 @@ export async function getLiveOffers(): Promise<Offer[]> {
         category: "kredyty-hipoteczne",
         categories: ["kredyty-hipoteczne"],
         url: "https://tmlead.pl/redirect/388900_3043",
-        features: ["Dla lekarzy, prawników, IT, architektów", "Uproszczona analiza dochodów", "Bonus 5000 zł na zakupy domowe"],
+        features: ["Dla wybranych zawodów zaufania publicznego i IT", "Dedykowany proces oceny dochodów", "Prowizja 0% wg regulaminu promocji"],
         params: { "rrso": "7.65%", "prowizja": "0%" },
-        comment: "Dla specjalistów"
+        comment: "Oferta branżowa",
+        sourceLabel: "Katalog partnerski M2M",
+        verificationStatus: "needs_refresh",
+        keyFees: "Sprawdź kryteria kwalifikacji zawodowej, wymagane produkty dodatkowe oraz koszty ubezpieczeń.",
+        totalCostNote: "Dane z katalogu wymagają potwierdzenia na stronie banku przed podjęciem decyzji.",
+        isAffiliate: true
       },
       {
         id: "m2m-3044",
@@ -218,9 +291,14 @@ export async function getLiveOffers(): Promise<Offer[]> {
         category: "kredyty-hipoteczne",
         categories: ["kredyty-hipoteczne"],
         url: "https://tmlead.pl/redirect/388900_3044",
-        features: ["Przenieś drogi kredyt i obniż ratę", "0 zł prowizji za refinansowanie", "Dodatkowa gotówka na dowolny cel"],
+        features: ["Refinansowanie obecnego kredytu mieszkaniowego", "Prowizja 0 zł w wybranych wariantach", "Możliwość dodatkowej kwoty wg zdolności"],
         params: { "rrso": "7.70%", "prowizja": "0 zł" },
-        comment: "Refinansowanie"
+        comment: "Refinansowanie hipoteki",
+        sourceLabel: "Katalog partnerski M2M",
+        verificationStatus: "needs_refresh",
+        keyFees: "Uwzględnij koszt wpisu/wykreślenia hipoteki oraz wycenę nieruchomości przy przeniesieniu kredytu.",
+        totalCostNote: "Zawsze porównaj całkowity koszt nowego kredytu z kosztem pozostania w obecnym banku.",
+        isAffiliate: true
       },
       {
         id: "m2m-3166",
@@ -228,9 +306,14 @@ export async function getLiveOffers(): Promise<Offer[]> {
         category: "kredyty-hipoteczne",
         categories: ["kredyty-hipoteczne"],
         url: "https://tmlead.pl/redirect/388900_3166",
-        features: ["Promocja na nieruchomości energooszczędne", "Obniżona marża banku", "Ekspresowa wycena online"],
+        features: ["Dla nieruchomości energooszczędnych", "Obniżona marża przy spełnieniu norm EP", "Weryfikacja świadectwa energetycznego"],
         params: { "rrso": "7.59%", "eko-rabat": "-0.5% marży" },
-        comment: "Eko rabat"
+        comment: "Dla domów energooszczędnych",
+        sourceLabel: "Katalog partnerski M2M",
+        verificationStatus: "needs_refresh",
+        keyFees: "Wymagane świadectwo charakterystyki energetycznej potwierdzające kryteria programu.",
+        totalCostNote: "Parametry orientacyjne — potwierdź aktualny przykład reprezentatywny i warunki marży na stronie banku.",
+        isAffiliate: true
       }
     ];
 

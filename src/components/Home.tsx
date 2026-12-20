@@ -1,118 +1,137 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  Calculator, 
-  Home as HomeIcon, 
-  Zap, 
-  CreditCard, 
-  PiggyBank, 
-  Building2, 
-  ArrowRight, 
-  ShieldAlert, 
-  Sparkles,
-  CheckCircle2,
-  ChevronRight,
-  Globe,
-  Gift,
-  Crown
+import {
+  ArrowRight,
+  Check,
+  Calculator,
+  CreditCard,
+  ShieldPlus,
+  PiggyBank,
+  Building2,
+  Compass,
+  BookOpen,
+  ShieldCheck,
+  AlertTriangle,
+  FileSearch,
+  ChevronDown,
+  ChevronUp,
+  RotateCcw,
+  X,
+  Mail,
 } from 'lucide-react';
-import { fetchOffersFromApi } from '../services/apiClient';
-import { useViewMode } from '../context/ViewModeContext';
-import { AnimatedNumber } from './AnimatedNumber';
+import { fetchOffersFromApi, Offer } from '../services/apiClient';
 import { HomeCommandSearch } from './HomeCommandSearch';
-import { CategoryTile } from './CategoryTile';
-import { normalizeVoiceText, parseVoiceFinancialQuery } from '../lib/voiceProductSearch';
-
+import { NeedAdvisorWizard } from './NeedAdvisorWizard';
+import { OfferComparisonModal } from './OfferComparisonModal';
 import { getLastCalculationMeta } from '../lib/userSessionState';
 import { useLanguage } from '../context/LanguageContext';
+import { trackFunnelEvent } from '../lib/analyticsConsent';
+import {
+  AFFILIATE_DISCLOSURE,
+  EDITORIAL_AUTHOR,
+  EDITORIAL_GUIDES,
+} from '../data/editorialContent';
+import assistantRobotImg from '../assets/images/fintech_assistant_robot_1797741840895.jpg';
+
+const SAMPLE_B2B_REPORT = {
+  name: 'CD PROJEKT S.A.',
+  nip: '734-286-71-48',
+  krs: '0000006865',
+  city: 'Warszawa',
+  source: 'KRS / RDF / Biała Lista MF',
+  fieldsPl: [
+    'Status czynnego podatnika VAT i weryfikacja numeru NIP',
+    'Skład zarządu oraz sposób reprezentacji z rejestru KRS',
+    'Dynamika przychodów, zysku netto i marży na podstawie sprawozdań RDF',
+    'Podstawowa ocena ryzyk bilansowych i wskaźników płynności',
+  ],
+  fieldsDe: [
+    'USt-Status und NIP-Prüfsumme über die offizielle MF-Whitelist',
+    'Geschäftsführung und Vertretungsbefugnis laut KRS',
+    'Umsatz-, Gewinn- und Margenentwicklung aus RDF-Jahresabschlüssen',
+    'Basisübersicht zu Bilanzrisiken und Liquiditätskennzahlen',
+  ],
+};
 
 export function Home() {
   const navigate = useNavigate();
-  const { isBrowserMode } = useViewMode();
   const { language, tr, locale } = useLanguage();
-  const lastCalc = React.useMemo(() => getLastCalculationMeta(), []);
+  const lastCalc = useMemo(() => getLastCalculationMeta(), []);
+  const [dismissedLastCalc, setDismissedLastCalc] = useState(false);
 
-  // Stan sekcji 3: Szybki kalkulator (orientacyjny)
-  const [quickAmount, setQuickAmount] = useState<number>(20000);
+  // Command search state
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Quick estimate calculator state (orientation estimate only)
+  const [quickAmount, setQuickAmount] = useState<number>(25000);
   const [quickPeriod, setQuickPeriod] = useState<number>(36);
+  const [hasInteractedCalc, setHasInteractedCalc] = useState(false);
 
-  // Szacunkowa orientacyjna rata (stopa referencyjna ok. 9.5%)
-  const estimatedMonthlyRate = (() => {
-    const r = 0.095 / 12;
+  // Guided wizard & 2-step offer modal state
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [wizardBanner, setWizardBanner] = useState<string | null>(null);
+  const [selectedOffer, setSelectedOffer] = useState<Offer | null>(null);
+
+  // Offer comparison list
+  const [offers, setOffers] = useState<Offer[]>([]);
+  const [loadingOffers, setLoadingOffers] = useState(true);
+  const [offerTab, setOfferTab] = useState<'cash' | 'account'>('cash');
+
+  // B2B sample report preview & package interest feedback
+  const [showSampleReport, setShowSampleReport] = useState(false);
+  const [selectedPackageMsg, setSelectedPackageMsg] = useState<string | null>(null);
+
+  // Hero visual error fallback
+  const [imgFailed, setImgFailed] = useState(false);
+
+  // Quick orientation calculation (9.5% nominal reference rate for illustration only)
+  const referenceAnnualRate = 0.095;
+  const quickEstimate = useMemo(() => {
+    const r = referenceAnnualRate / 12;
     const n = quickPeriod;
     const p = quickAmount;
-    if (r <= 0 || n <= 0) return 0;
-    return Math.round((p * r) / (1 - Math.pow(1 + r, -n)));
-  })();
-
-  // Stan sekcji 4: Dostępne oferty (maksymalnie 3 wyróżnione)
-  const [offers, setOffers] = useState<any[]>([]);
-  const [loadingOffers, setLoadingOffers] = useState<boolean>(true);
-  const [marketPulse, setMarketPulse] = useState<{ summary?: string; sources?: Array<{ title?: string; uri?: string }> } | null>(null);
-
-  // Stan wyszukiwarki głównej (filtrowanie na żywo + NIP/KRS)
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [hasCompanyMatches, setHasCompanyMatches] = useState<boolean>(false);
+    if (r <= 0 || n <= 0) return { monthly: 0, total: 0, cost: 0 };
+    const monthly = Math.round((p * r) / (1 - Math.pow(1 + r, -n)));
+    const total = monthly * n;
+    return { monthly, total, cost: Math.max(0, total - p) };
+  }, [quickAmount, quickPeriod]);
 
   useEffect(() => {
     let isMounted = true;
     async function loadOffers() {
       try {
         setLoadingOffers(true);
-        // Pobieramy dostępne oferty dla widoku startowego
-        const data = await fetchOffersFromApi({ goal: 'cash' });
-        if (isMounted) {
-          if (Array.isArray(data) && data.length > 0) {
-            // Maksymalnie 3 wyróżnione oferty na Home
-            setOffers(data.slice(0, 3));
-          } else {
-            setOffers([]);
-          }
-        }
+        const data = await fetchOffersFromApi({ goal: offerTab });
+        if (!isMounted) return;
+        setOffers(Array.isArray(data) ? data.slice(0, 4) : []);
       } catch {
-        // Ciche przechwycenie błędu sieci - bez eksponowania szczegółów technicznych
-        if (isMounted) {
-          setOffers([]);
-        }
+        if (isMounted) setOffers([]);
       } finally {
-        if (isMounted) {
-          setLoadingOffers(false);
-        }
+        if (isMounted) setLoadingOffers(false);
       }
     }
-
     loadOffers();
-
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [offerTab]);
 
-  useEffect(() => {
-    let isMounted = true;
-    async function loadMarketPulse() {
-      try {
-        const res = await fetch(`/api/market-pulse?lang=${encodeURIComponent(language)}`);
-        if (res.ok) {
-          const data = await res.json();
-          if (isMounted) {
-            setMarketPulse(data);
-          }
-        }
-      } catch {
-        // Cichy fallback
-      }
+  const handleCalcChange = (type: 'amount' | 'period', value: number) => {
+    if (!hasInteractedCalc) {
+      setHasInteractedCalc(true);
+      trackFunnelEvent('calc_started', { category: 'home_quick_calc' });
     }
-
-    loadMarketPulse();
-    return () => {
-      isMounted = false;
-    };
-  }, [language]);
+    if (type === 'amount') setQuickAmount(value);
+    else setQuickPeriod(value);
+  };
 
   const handleQuickCalcSubmit = () => {
+    trackFunnelEvent('calc_completed', {
+      category: 'home_quick_calc',
+      route: '/loan',
+    });
+
     try {
-      // Mapowanie kwoty i okresu na dopasowane kategorie LoanCalculator
       let mappedAmount = 'medium';
       if (quickAmount < 3000) mappedAmount = 'small';
       else if (quickAmount <= 10000) mappedAmount = 'medium';
@@ -122,658 +141,866 @@ export function Home() {
       let mappedPeriod = 'medium';
       if (quickPeriod <= 12) mappedPeriod = 'short';
       else if (quickPeriod <= 36) mappedPeriod = 'medium';
-      else if (quickPeriod <= 96) mappedPeriod = 'long';
+      else if (quickPeriod <= 60) mappedPeriod = 'long';
       else mappedPeriod = 'verylong';
 
-      const currentQuiz = JSON.parse(localStorage.getItem('quizData') || '{}');
-      localStorage.setItem('quizData', JSON.stringify({
-        ...currentQuiz,
-        amount: mappedAmount,
-        period: mappedPeriod,
-        rawAmount: quickAmount,
-        rawPeriod: quickPeriod,
-        fromHomeQuickCalc: true
-      }));
+      const prevRaw = localStorage.getItem('quizData');
+      const prev = prevRaw ? JSON.parse(prevRaw) : {};
+      localStorage.setItem(
+        'quizData',
+        JSON.stringify({
+          ...prev,
+          goal: 'cash',
+          amount: mappedAmount,
+          period: mappedPeriod,
+          rawAmount: quickAmount,
+          rawPeriod: quickPeriod,
+          fromHomeQuickCalc: true,
+        })
+      );
     } catch {
-      // Ignorujemy błędy localStorage
+      // ignore storage errors
     }
-    navigate('/loan');
+
+    navigate(`/loan?amount=${quickAmount}&period=${quickPeriod}`);
   };
 
-  const bentoCategories = React.useMemo(
-    () => [
-      {
-        id: 'loan',
-        intentIds: ['loan', 'car'],
-        route: '/loan',
-        icon: Calculator,
-        featured: true,
-        title: tr('Kredyt gotówkowy', 'Ratenkredit'),
-        description: tr(
-          'Symulacja raty, RRSO i porównanie najtańszych ofert banków online.',
-          'Ratensimulation, effektiver Jahreszins und Bankenvergleich online.'
-        ),
-        keywords: 'kredyt gotowkowy pozyczka raty auto samochod rrso kredit ratenkredit darlehen'
-      },
-      {
-        id: 'accounts',
-        intentIds: ['accounts'],
-        route: '/konta',
-        icon: CreditCard,
-        featured: false,
-        title: tr('Konta i premie', 'Konten & Prämien'),
-        description: tr(
-          'Darmowe konta osobiste 0 zł z premią gotówkową na start.',
-          'Kostenlose Girokonten mit attraktiver Startprämie.'
-        ),
-        keywords: 'konto konta bankowe osobiste premia bonus revolut mbank pekao pko girokonto pramie'
-      },
-      {
-        id: 'mortgage',
-        intentIds: ['mortgage'],
-        route: '/mortgage',
-        icon: HomeIcon,
-        featured: false,
-        title: tr('Kredyt hipoteczny', 'Hypothekenkredit'),
-        description: tr(
-          'Harmonogram spłat, marże banków i kalkulator wkładu własnego.',
-          'Tilgungsplan, Bankmargen und Eigenkapitalrechner.'
-        ),
-        keywords: 'hipoteka hipoteczny mieszkanie dom nieruchomosc refinansowanie hypothek baufinanzierung immobilie'
-      },
-      {
-        id: 'consolidation',
-        intentIds: ['consolidation'],
-        route: '/loan?goal=debt',
-        icon: Zap,
-        featured: false,
-        title: tr('Konsolidacja długów', 'Umschuldung'),
-        description: tr(
-          'Połącz obecne raty w jedno niższe zobowiązanie miesięczne.',
-          'Bestehende Raten in eine günstigere Monatsrate bündeln.'
-        ),
-        keywords: 'konsolidacja dlugi raty polacz splata umschuldung schulden'
-      },
-      {
-        id: 'savings',
-        intentIds: ['savings'],
-        route: '/savings',
-        icon: PiggyBank,
-        featured: false,
-        title: tr('Oszczędzanie i lokaty', 'Sparen & Festgeld'),
-        description: tr(
-          'Lokaty terminowe, konta oszczędnościowe i budowa kapitału.',
-          'Festgeld, Sparkonten und strukturierter Vermögensaufbau.'
-        ),
-        keywords: 'oszczednosci oszczedzanie lokata lokaty procent inwestycje sparen tagesgeld festgeld'
-      },
-      {
-        id: 'company',
-        intentIds: ['company', 'company-account'],
-        route: '/firma',
-        icon: Building2,
-        featured: false,
-        title: tr('Analiza firmy (NIP/KRS)', 'Firmenanalyse (NIP/KRS)'),
-        description: tr(
-          'Błyskawiczny raport kondycji spółki, ryzyka i finansowania B2B.',
-          'Schneller Unternehmenscheck zu Bonität, Risiko und B2B-Krediten.'
-        ),
-        keywords: 'firma analiza firmy nip krs spolka biznes b2b jdg unternehmen firmenanalyse gewerbe'
-      },
-      {
-        id: 'advisor',
-        intentIds: ['advisor', 'insurance'],
-        route: '/protokol',
-        icon: ShieldAlert,
-        featured: false,
-        title: tr('Doradca Finansowy AI', 'KI-Finanzberater'),
-        description: tr(
-          'Bezpłatny audyt ukrytych opłat, prowizji i dobór produktów.',
-          'Kostenloses Gebühren-Audit und passgenaue Produktauswahl.'
-        ),
-        keywords: 'doradca ai audyt protokol prowizja ubezpieczenie berater audit provision'
-      }
-    ],
-    [tr]
-  );
+  const consumerPaths = [
+    {
+      id: 'borrow',
+      title: tr('Szukam finansowania', 'Ich suche eine Finanzierung'),
+      description: tr(
+        'Oblicz orientacyjną ratę i porównaj całkowity koszt kredytu przed złożeniem wniosku.',
+        'Berechnen Sie die geschätzte Rate und vergleichen Sie die Gesamtkosten vor dem Antrag.'
+      ),
+      route: '/loan',
+      icon: Calculator,
+    },
+    {
+      id: 'account',
+      title: tr('Chcę konto z premią', 'Ich suche ein Konto mit Prämie'),
+      description: tr(
+        'Sprawdź opłaty za prowadzenie i kartę oraz czy premia jest gotówkowa czy warunkowa.',
+        'Prüfen Sie Kontogebühren sowie direkte Prämien versus bedingtes Cashback.'
+      ),
+      route: '/konta',
+      icon: CreditCard,
+    },
+    {
+      id: 'reduce',
+      title: tr('Chcę obniżyć raty', 'Ich möchte Raten senken'),
+      description: tr(
+        'Porównaj scenariusze konsolidacji i zobacz, jak wydłużenie okresu wpływa na sumę odsetek.',
+        'Vergleichen Sie Umschuldungsszenarien und die Auswirkung der Laufzeit auf Gesamtzinsen.'
+      ),
+      route: '/loan?goal=debt',
+      icon: ShieldPlus,
+    },
+    {
+      id: 'save',
+      title: tr('Szukam miejsca dla oszczędności', 'Ich möchte sicher sparen'),
+      description: tr(
+        'Policz cel oszczędnościowy i sprawdź wpływ regularnych wpłat oraz oprocentowania.',
+        'Planen Sie Ihr Sparziel mit regelmäßigen Einzahlungen und Zinsszenarien.'
+      ),
+      route: '/savings',
+      icon: PiggyBank,
+    },
+  ];
 
-  const normalizedSearch = normalizeVoiceText(searchQuery);
-  const activeSearchIntent = React.useMemo(
-    () => (normalizedSearch.length >= 2 ? parseVoiceFinancialQuery(searchQuery, language) : null),
-    [normalizedSearch, searchQuery, language]
-  );
+  const b2bPackages = [
+    {
+      id: 'single',
+      name: tr('Pojedynczy raport', 'Einzelbericht'),
+      scope: tr(
+        'Szybka weryfikacja NIP/KRS, Białej Listy MF i podstawowych wskaźników RDF.',
+        'Schnelle NIP/KRS-Prüfung, MF-Whitelist und Basis-Kennzahlen aus RDF.'
+      ),
+      note: tr('Pakiet testowy — walidacja zapotrzebowania', 'Testpaket – Bedarfsprüfung'),
+    },
+    {
+      id: 'pack',
+      name: tr('Pakiet weryfikacyjny', 'Prüfpaket'),
+      scope: tr(
+        'Zestawienie kilku kontrahentów przed podpisaniem umowy lub udzieleniem terminu płatności.',
+        'Vergleich mehrerer Geschäftspartner vor Vertragsabschluss oder Zahlungsziel.'
+      ),
+      note: tr('Pakiet testowy — bez automatycznej opłaty', 'Testpaket – ohne Sofortabbuchung'),
+    },
+    {
+      id: 'monitor',
+      name: tr('Monitoring zmian', 'Änderungs-Monitoring'),
+      scope: tr(
+        'Powiadomienia o zmianach w rejestrach publicznych dla kluczowych partnerów biznesowych.',
+        'Hinweise bei Änderungen in öffentlichen Registern für wichtige Partner.'
+      ),
+      note: tr('Wersja pilotażowa — zapytaj o dostęp', 'Pilotversion – Zugang anfragen'),
+    },
+  ];
 
   return (
-    <div className="w-full flex flex-col space-y-8 sm:space-y-12 pb-12 font-sans text-white overflow-x-hidden">
-      
-      {/* Karta wznawiania ostatnich obliczeń dla powracającego klienta (kompaktowa 1-linijkowa) */}
-      {lastCalc && (
-        <div className="max-w-6xl mx-auto px-2 sm:px-4 w-full -mb-4 sm:-mb-6 pt-1">
-          <button
-            type="button"
-            onClick={() => navigate(lastCalc.route)}
-            className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#121216] border border-[#DC143C]/35 hover:border-[#DC143C] cursor-pointer transition-all group text-left"
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Sparkles size={15} className="text-[#DC143C] shrink-0" />
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#DC143C] shrink-0">
-                {tr('Wznów:', 'Fortsetzen:')}
-              </span>
-              <span className="text-xs font-bold text-white truncate">{lastCalc.title}</span>
-              <span className="hidden sm:inline text-xs text-zinc-400 truncate">— {lastCalc.summary}</span>
-            </div>
-            <ArrowRight size={14} className="text-zinc-400 group-hover:text-[#DC143C] group-hover:translate-x-0.5 transition-all shrink-0 ml-2" />
-          </button>
+    <div className="w-full space-y-12 sm:space-y-16 py-2 sm:py-4 text-[#F1F5FF]">
+      {/* Optional, dismissible returning-user bar (NEVER forces auto-redirect) */}
+      {lastCalc && lastCalc.route && !dismissedLastCalc && (
+        <div className="rf-panel px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <RotateCcw size={15} className="text-[#22D3EE] shrink-0" />
+            <p className="text-[#C7D4EE] truncate">
+              {tr('Ostatnio sprawdzałeś:', 'Zuletzt angesehen:')}{' '}
+              <strong className="text-white">{lastCalc.title}</strong>{' '}
+              <span className="text-[#94A8CC]">({lastCalc.summary})</span>
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+            <button
+              type="button"
+              onClick={() => navigate(lastCalc.route)}
+              className="px-3 py-1.5 rounded-lg bg-[#22D3EE]/15 hover:bg-[#22D3EE]/25 border border-[#22D3EE]/35 text-[#22D3EE] font-semibold cursor-pointer transition-colors"
+            >
+              {tr('Wróć do obliczeń', 'Zurück zur Berechnung')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setDismissedLastCalc(true)}
+              aria-label={tr('Ukryj przypomnienie', 'Hinweis ausblenden')}
+              className="p-1.5 rounded-lg text-[#94A8CC] hover:text-white hover:bg-white/[0.06] cursor-pointer"
+            >
+              <X size={14} />
+            </button>
+          </div>
         </div>
       )}
 
-      {/* ========================================================
-          SEKCJA 1 — NAGŁÓWEK 1-LINIJKOWY + COMMAND SEARCH + ASYMMETRIC BENTO GRID
-          ======================================================== */}
-      <section className="max-w-6xl mx-auto w-full px-2 sm:px-4 pt-1 sm:pt-2">
-        {/* Krótki 1-linijkowy nagłówek */}
-        <div className="flex items-baseline justify-between gap-3 mb-2.5 sm:mb-3">
-          <h1 className="text-base sm:text-xl lg:text-2xl font-black tracking-tight text-white font-montserrat">
-            {tr('Wybierz kategorię lub wyszukaj produkt', 'Finanzkategorie wählen oder Produkt suchen')}
+      {/* ============================================================
+          1. HERO — Single dominant neon-green CTA + 3D assistant
+          ============================================================ */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center pt-2 sm:pt-4">
+        <div className="lg:col-span-7 space-y-5">
+          <h1 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-[1.1] [text-wrap:balance]">
+            {tr(
+              'Oblicz ratę i porównaj całkowity koszt przed wnioskiem',
+              'Rate berechnen und Gesamtkosten vor dem Antrag vergleichen'
+            )}
           </h1>
-          <span className="hidden sm:inline text-xs text-zinc-400 font-mono shrink-0">
-            {tr('7 modułów • 0 zł opłat', '7 Module • 0 zł Gebühren')}
-          </span>
+
+          <p className="text-base sm:text-lg text-[#A8B8D8] leading-relaxed max-w-2xl">
+            {tr(
+              'Bezpłatne kalkulatory kredytów, hipoteki i oszczędności oraz przejrzyste porównanie warunków — bez ukrytych obietnic i z jawnym oznaczeniem współpracy afiliacyjnej.',
+              'Kostenlose Rechner für Kredite, Hypotheken und Sparen mit transparentem Konditionsvergleich und klarer Offenlegung von Partnerlinks.'
+            )}
+          </p>
+
+          <ul className="space-y-2 text-sm text-[#C7D4EE]">
+            <li className="flex items-start gap-2.5">
+              <Check size={16} className="text-[#39FF88] shrink-0 mt-0.5" />
+              <span>
+                {tr(
+                  'Najpierw widzisz RRSO, opłaty i warunki — dopiero potem przechodzisz do banku',
+                  'Zuerst sehen Sie Effektivzins, Gebühren und Bedingungen – dann geht es zur Bank'
+                )}
+              </span>
+            </li>
+            <li className="flex items-start gap-2.5">
+              <Check size={16} className="text-[#39FF88] shrink-0 mt-0.5" />
+              <span>
+                {tr(
+                  'Obliczenia nie wymagają logowania ani podawania danych kontaktowych',
+                  'Berechnungen funktionieren ohne Registrierung oder Angabe von Kontaktdaten'
+                )}
+              </span>
+            </li>
+            <li className="flex items-start gap-2.5">
+              <Check size={16} className="text-[#39FF88] shrink-0 mt-0.5" />
+              <span>
+                {tr(
+                  'Osobna strefa B2B do weryfikacji firm po NIP i KRS',
+                  'Separater B2B-Bereich zur Unternehmensprüfung per NIP und KRS'
+                )}
+              </span>
+            </li>
+          </ul>
+
+          <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <button
+              type="button"
+              onClick={() => navigate('/loan')}
+              className="rf-btn-primary min-h-[48px] px-6 py-3 rounded-xl text-sm sm:text-base inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <span>
+                {tr(
+                  'Oblicz ratę i porównaj całkowity koszt',
+                  'Rate & Gesamtkosten berechnen'
+                )}
+              </span>
+              <ArrowRight size={17} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate('/konta')}
+              className="min-h-[48px] px-5 py-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.12] text-sm font-semibold text-[#C7D4EE] hover:text-white inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              <span>{tr('Szukam konta z premią', 'Konto mit Prämie suchen')}</span>
+            </button>
+          </div>
+
+          <p className="text-[11px] text-[#94A8CC] leading-relaxed max-w-xl">
+            {tr(
+              'Ujawnienie: serwis może otrzymywać wynagrodzenie afiliacyjne od partnerów za przejścia lub wnioski. Nie podwyższa to kosztów użytkownika. ',
+              'Hinweis: Das Portal kann Partnerprovisionen erhalten. Für Sie entstehen keine Mehrkosten. '
+            )}
+            <button
+              type="button"
+              onClick={() => navigate('/metodologia')}
+              className="text-[#22D3EE] hover:text-white underline cursor-pointer font-medium"
+            >
+              {tr('Zobacz metodykę', 'Methodik ansehen')}
+            </button>
+          </p>
         </div>
 
-        {/* Pasek wyszukiwania (Command Search Bar) */}
-        <div className="mb-3.5 sm:mb-5">
-          <HomeCommandSearch
-            query={searchQuery}
-            onQueryChange={setSearchQuery}
-            onCompanyMatchesChange={setHasCompanyMatches}
-          />
-        </div>
-
-        {/* Asymmetric Dark Bento Grid (7 minimalistycznych kafelków dominujących na stronie głównej) */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 lg:gap-5">
-          {bentoCategories.map((item) => {
-            const hasSearch = normalizedSearch.length >= 2;
-            const searchTokens = hasSearch ? normalizedSearch.split(' ').filter((t) => t.length >= 2) : [];
-            const searchableText = normalizeVoiceText(`${item.title} ${item.description} ${item.keywords}`);
-            const textMatched = hasSearch && searchTokens.some((token) => searchableText.includes(token));
-            const intentMatched = Boolean(activeSearchIntent && item.intentIds.includes(activeSearchIntent.id));
-            const companyMatched = item.id === 'company' && hasSearch && hasCompanyMatches;
-            const isHighlighted = hasSearch && (textMatched || intentMatched || companyMatched);
-            const isDimmed = hasSearch && !isHighlighted;
-
-            return (
-              <CategoryTile
-                key={item.id}
-                title={item.title}
-                description={item.description}
-                icon={item.icon}
-                featured={item.featured}
-                isHighlighted={isHighlighted}
-                isDimmed={isDimmed}
-                onClick={() => navigate(item.route)}
+        {/* Hero 3D assistant illustration */}
+        <div className="lg:col-span-5 flex items-center justify-center">
+          <div className="relative w-full max-w-[340px] sm:max-w-[380px] aspect-square flex items-center justify-center">
+            <div
+              aria-hidden="true"
+              className="absolute inset-6 rounded-full bg-[radial-gradient(circle,rgba(34,211,238,0.18)_0%,rgba(57,255,136,0.08)_45%,transparent_72%)] blur-xl"
+            />
+            {!imgFailed ? (
+              <img
+                src={assistantRobotImg}
+                alt={tr(
+                  'Ilustracja 3D asystenta finansowego RaportFinansowy24',
+                  '3D-Illustration des Finanzassistenten von RaportFinansowy24'
+                )}
+                referrerPolicy="no-referrer"
+                onError={() => setImgFailed(true)}
+                className="relative z-10 w-full h-full object-contain rounded-3xl [mask-image:radial-gradient(circle,black_62%,transparent_98%)]"
               />
+            ) : (
+              <div className="relative z-10 w-64 h-64 rounded-full bg-[#0E1B36] border border-[#22D3EE]/30 flex flex-col items-center justify-center gap-3 text-center p-6">
+                <Calculator size={40} className="text-[#22D3EE]" />
+                <p className="text-sm font-bold text-white">RaportFinansowy24</p>
+                <p className="text-xs text-[#94A8CC]">
+                  {tr('Porównuj koszty i parametry', 'Kosten & Parameter vergleichen')}
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* ============================================================
+          2. COMMAND SEARCH BAR (Products + Voice + KRS/NIP)
+          ============================================================ */}
+      <section className="space-y-2.5 max-w-4xl">
+        <p className="text-xs font-semibold text-[#94A8CC]">
+          {tr(
+            'Wyszukaj produkt finansowy lub firmę po nazwie, NIP albo KRS:',
+            'Finanzprodukt oder Unternehmen nach Name, NIP oder KRS suchen:'
+          )}
+        </p>
+        <HomeCommandSearch query={searchQuery} onQueryChange={setSearchQuery} />
+      </section>
+
+      {/* ============================================================
+          3. NEED-BASED CONSUMER PATHS + GUIDED WIZARD
+          ============================================================ */}
+      <section className="space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="space-y-1.5">
+            <h2 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+              {tr('Wybierz cel — bez szukania po żargonie', 'Wählen Sie Ihr Ziel')}
+            </h2>
+            <p className="text-sm text-[#A8B8D8]">
+              {tr(
+                'Cztery najczęstsze ścieżki dla klientów indywidualnych. Jeśli nie jesteś pewien, użyj krótkiego kreatora.',
+                'Vier häufige Pfade für Privatkunden. Unsicher? Starten Sie den kurzen Auswahl-Assistenten.'
+              )}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setWizardOpen(true)}
+            className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#22D3EE]/12 hover:bg-[#22D3EE]/20 border border-[#22D3EE]/35 text-[#22D3EE] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer shrink-0"
+          >
+            <Compass size={16} />
+            <span>{tr('Pomóż mi wybrać', 'Auswahlhilfe starten')}</span>
+          </button>
+        </div>
+
+        {wizardBanner && (
+          <div className="p-3.5 rounded-xl bg-[#39FF88]/10 border border-[#39FF88]/30 text-xs text-[#E4FFE9] flex items-center justify-between gap-3">
+            <span>{wizardBanner}</span>
+            <button
+              type="button"
+              onClick={() => setWizardBanner(null)}
+              className="text-[#94A8CC] hover:text-white cursor-pointer"
+              aria-label={tr('Zamknij', 'Schließen')}
+            >
+              <X size={14} />
+            </button>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {consumerPaths.map((path) => {
+            const Icon = path.icon;
+            return (
+              <button
+                key={path.id}
+                type="button"
+                onClick={() => {
+                  trackFunnelEvent('need_selected', { category: path.id, route: path.route });
+                  navigate(path.route);
+                }}
+                className="rf-panel rf-panel-interactive p-5 text-left flex flex-col justify-between gap-4 min-h-[176px] cursor-pointer"
+              >
+                <div className="space-y-3">
+                  <div className="w-10 h-10 rounded-xl bg-[#22D3EE]/12 border border-[#22D3EE]/25 flex items-center justify-center text-[#22D3EE]">
+                    <Icon size={20} />
+                  </div>
+                  <h3 className="font-display text-base font-bold text-white leading-snug">
+                    {path.title}
+                  </h3>
+                  <p className="text-xs sm:text-[13px] text-[#A8B8D8] leading-relaxed">
+                    {path.description}
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#39FF88]">
+                  <span>{tr('Przejdź', 'Öffnen')}</span>
+                  <ArrowRight size={13} />
+                </span>
+              </button>
             );
           })}
         </div>
       </section>
 
-      {/* ========================================================
-          PULS RYNKU — GOOGLE SEARCH GROUNDING (Poniżej kafelków)
-          ======================================================== */}
-      {marketPulse?.summary && (
-        <section className="max-w-5xl mx-auto px-3 sm:px-4 w-full">
-          <div className="py-2.5 px-3.5 sm:px-4 rounded-xl bg-[#121216]/90 border border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] shadow-sm backdrop-blur-sm">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="p-1 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
-                <Globe size={13} />
-              </span>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-tight">
-                <span className="font-bold text-white text-[10px] uppercase tracking-wider">
-                  NBP / WIBOR:
-                </span>
-                <span className="text-zinc-300 text-[11px] truncate max-w-2xl">
-                  {marketPulse.summary}
-                </span>
-              </div>
-            </div>
-            {marketPulse.sources && marketPulse.sources.length > 0 && (
-              <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center text-[10px] text-zinc-400">
-                <span>{tr('Źródło:', 'Quelle:')}</span>
-                <a
-                  href={marketPulse.sources[0].uri}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-medium text-zinc-300 hover:text-white underline truncate max-w-[140px] inline-flex items-center gap-1"
-                >
-                  <span className="truncate">{marketPulse.sources[0].title || 'NBP'}</span>
-                  <ArrowRight size={10} />
-                </a>
-              </div>
-            )}
+      {/* ============================================================
+          4. QUICK ESTIMATE CALCULATOR (Explicitly orientation-only)
+          ============================================================ */}
+      <section className="rf-panel p-6 sm:p-8 space-y-6">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
+          <div className="space-y-1">
+            <h2 className="font-display text-xl sm:text-2xl font-extrabold text-white">
+              {tr('Szybki szacunek raty', 'Schnelle Ratenschätzung')}
+            </h2>
+            <p className="text-xs sm:text-sm text-[#A8B8D8]">
+              {tr(
+                'Szacunek orientacyjny (nie jest ofertą banku) przy przykładowym oprocentowaniu nominalnym 9,5% w skali roku.',
+                'Orientierende Schätzung (kein Bankangebot) bei einem beispielhaften Nominalzins von 9,5 % p.a.'
+              )}
+            </p>
           </div>
-        </section>
-      )}
+          <span className="text-[11px] font-mono text-[#94A8CC] shrink-0">
+            {tr('Symulacja bez prowizji i ubezpieczenia', 'Ohne Provision & Versicherung')}
+          </span>
+        </div>
 
-      {/* ========================================================
-          SEKCJA 3 — SZYBKI KALKULATOR (Natychmiastowa wartość)
-          ======================================================== */}
-      <section className="max-w-4xl mx-auto w-full px-4">
-        <div className="p-5 sm:p-7 rounded-2xl bg-[#18181b] border border-white/10 shadow-lg">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-5 border-b border-white/10">
-            <div>
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#DC143C] uppercase tracking-wider mb-1">
-                <Calculator size={14} />
-                <span>{tr('Kalkulator orientacyjny', 'Orientierungsrechner')}</span>
-              </div>
-              <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-                {tr('Chcesz sprawdzić ratę?', 'Möchten Sie die Rate prüfen?')}
-              </h2>
-              <p className="text-xs sm:text-sm text-zinc-400 mt-0.5">
-                {tr('Wpisz kwotę i okres, aby szybko przejść do kalkulatora.', 'Wählen Sie Betrag und Laufzeit für die schnelle Berechnung.')}
-              </p>
-            </div>
-
-            {/* Szacunek orientacyjny */}
-            <div className="bg-black/50 border border-white/10 rounded-xl px-4 py-2.5 text-left sm:text-right shrink-0 w-full sm:w-auto relative overflow-hidden">
-              <div className="absolute top-0 right-0 w-24 h-24 bg-[#DC143C]/10 rounded-full blur-xl pointer-events-none" />
-              <span className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold block">
-                {tr('Szacunkowa rata', 'Geschätzte Rate')}
-              </span>
-              <div className="text-2xl sm:text-3xl font-black text-white flex items-baseline sm:justify-end gap-1">
-                <span>~</span>
-                <AnimatedNumber value={estimatedMonthlyRate} />
-                <span className="text-xs text-zinc-400 font-normal">{tr('PLN/mc', 'PLN/Mon.')}</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-5">
-            {/* Kwota */}
-            <div>
-              <div className="flex justify-between items-center mb-1.5">
-                <label htmlFor="quick-amount-slider" className="text-xs font-semibold text-zinc-300">
-                  {tr('Kwota', 'Betrag')}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          <div className="lg:col-span-7 space-y-5">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs sm:text-sm">
+                <label htmlFor="quick-amount" className="font-semibold text-[#C7D4EE]">
+                  {tr('Kwota finansowania', 'Kreditbetrag')}
                 </label>
-                <span className="text-sm font-bold text-white font-mono">
-                  <AnimatedNumber value={quickAmount} /> PLN
+                <span className="font-mono font-bold text-white tabular-nums">
+                  {quickAmount.toLocaleString(locale)} zł
                 </span>
               </div>
               <input
-                id="quick-amount-slider"
+                id="quick-amount"
                 type="range"
-                min="2000"
-                max="150000"
-                step="1000"
+                min={2000}
+                max={150000}
+                step={1000}
                 value={quickAmount}
-                onChange={(e) => setQuickAmount(Number(e.target.value))}
-                className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-[#DC143C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC143C] transition-all"
+                onChange={(e) => handleCalcChange('amount', Number(e.target.value))}
+                className="w-full"
               />
-              <div className="flex justify-between text-[10px] text-zinc-500 mt-1 font-mono">
-                <span>{tr('2 000 PLN', '2.000 PLN')}</span>
-                <span>{tr('150 000 PLN', '150.000 PLN')}</span>
+              <div className="flex justify-between text-[10px] font-mono text-[#6E84AE]">
+                <span>2 000 zł</span>
+                <span>150 000 zł</span>
               </div>
             </div>
 
-            {/* Okres */}
-            <div>
-              <div className="flex justify-between items-center mb-1.5">
-                <label htmlFor="quick-period-slider" className="text-xs font-semibold text-zinc-300">
-                  {tr('Okres', 'Laufzeit')}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs sm:text-sm">
+                <label htmlFor="quick-period" className="font-semibold text-[#C7D4EE]">
+                  {tr('Okres spłaty', 'Laufzeit')}
                 </label>
-                <span className="text-sm font-bold text-white font-mono">
-                  {quickPeriod} {tr('mies.', 'Mon.')} ({Math.round(quickPeriod / 12 * 10) / 10} {tr('lat', 'Jahre')})
+                <span className="font-mono font-bold text-white tabular-nums">
+                  {quickPeriod} {tr('mies.', 'Mon.')}
                 </span>
               </div>
               <input
-                id="quick-period-slider"
+                id="quick-period"
                 type="range"
-                min="6"
-                max="120"
-                step="6"
+                min={6}
+                max={120}
+                step={6}
                 value={quickPeriod}
-                onChange={(e) => setQuickPeriod(Number(e.target.value))}
-                className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-[#DC143C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC143C] transition-all"
+                onChange={(e) => handleCalcChange('period', Number(e.target.value))}
+                className="w-full"
               />
-              <div className="flex justify-between text-[10px] text-zinc-500 mt-1 font-mono">
+              <div className="flex justify-between text-[10px] font-mono text-[#6E84AE]">
                 <span>6 {tr('mies.', 'Mon.')}</span>
                 <span>120 {tr('mies.', 'Mon.')}</span>
               </div>
             </div>
           </div>
 
-          {/* Dynamic Interactive Split Bar Visualizer (Kapitał vs Odsetki) */}
-          <div className="mt-5 p-3.5 rounded-xl bg-black/40 border border-white/[0.06] space-y-2">
-            <div className="flex items-center justify-between text-[11px]">
-              <div className="flex items-center gap-1.5 text-zinc-300 font-medium">
-                <span className="w-2 h-2 rounded-full bg-white inline-block"></span>
-                <span>{tr('Kapitał:', 'Kapital:')} <strong className="text-white font-mono">{quickAmount.toLocaleString(locale)} PLN</strong></span>
+          <div className="lg:col-span-5 p-5 rounded-2xl bg-[#060D1F]/80 border border-white/[0.08] space-y-4">
+            <div>
+              <p className="text-[11px] uppercase tracking-wider font-semibold text-[#94A8CC]">
+                {tr('Orientacyjna rata miesięczna', 'Geschätzte Monatsrate')}
+              </p>
+              <p className="font-display text-3xl sm:text-4xl font-extrabold text-[#39FF88] tabular-nums mt-1">
+                {quickEstimate.monthly.toLocaleString(locale)}{' '}
+                <span className="text-base font-semibold text-[#C7D4EE]">zł / {tr('mc', 'Mon.')}</span>
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 pt-3 border-t border-white/[0.08] text-xs">
+              <div>
+                <p className="text-[#94A8CC]">{tr('Szac. koszt odsetek', 'Gesch. Zinskosten')}</p>
+                <p className="font-mono font-bold text-white tabular-nums mt-0.5">
+                  {quickEstimate.cost.toLocaleString(locale)} zł
+                </p>
               </div>
-              <div className="flex items-center gap-1.5 text-zinc-400 font-medium">
-                <span className="w-2 h-2 rounded-full bg-[#DC143C] inline-block"></span>
-                <span>{tr('Szac. koszt odsetek:', 'Gesch. Zinskosten:')} <strong className="text-zinc-200 font-mono">~{Math.max(0, Math.round(quickPeriod * estimatedMonthlyRate - quickAmount)).toLocaleString(locale)} PLN</strong></span>
+              <div>
+                <p className="text-[#94A8CC]">{tr('Łącznie do spłaty', 'Gesamtrückzahlung')}</p>
+                <p className="font-mono font-bold text-white tabular-nums mt-0.5">
+                  {quickEstimate.total.toLocaleString(locale)} zł
+                </p>
               </div>
             </div>
 
-            {/* Animated bar track */}
-            <div className="w-full h-2 bg-white/10 rounded-full overflow-hidden flex">
-              <div 
-                className="h-full bg-white/90 rounded-l-full transition-all duration-300 ease-out"
-                style={{
-                  width: `${Math.min(95, Math.max(15, (quickAmount / (quickPeriod * estimatedMonthlyRate || 1)) * 100))}%`
-                }}
-              />
-              <div 
-                className="h-full bg-[#DC143C] rounded-r-full transition-all duration-300 ease-out"
-                style={{
-                  width: `${Math.max(5, 100 - (quickAmount / (quickPeriod * estimatedMonthlyRate || 1)) * 100)}%`
-                }}
-              />
-            </div>
-          </div>
-
-          {/* Dół karty z notatką i CTA */}
-          <div className="pt-5 mt-5 border-t border-white/5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4">
-            <p className="text-[11px] text-zinc-400 leading-tight">
-              {tr(
-                'To orientacyjne wyliczenie. Dokładna oferta zależy od wybranego produktu i profilu.',
-                'Unverbindliche Modellrechnung. Das genaue Angebot hängt vom gewählten Produkt und Profil ab.'
-              )}
-            </p>
             <button
+              type="button"
               onClick={handleQuickCalcSubmit}
-              className="min-h-[44px] w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#DC143C] hover:bg-[#b01030] text-white font-bold text-xs sm:text-sm transition-all duration-200 cursor-pointer flex items-center justify-center gap-2 shrink-0 active:scale-95 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+              className="rf-btn-primary w-full min-h-[46px] px-4 py-2.5 rounded-xl text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
             >
-              <span>{tr('Oblicz ratę', 'Rate berechnen')}</span>
-              <ArrowRight size={15} />
+              <span>
+                {tr('Porównaj oferty dla tej kwoty', 'Angebote für diesen Betrag')}
+              </span>
+              <ArrowRight size={16} />
             </button>
           </div>
         </div>
       </section>
 
-      {/* ========================================================
-          SEKCJA 4 — OFERTY (Maksymalnie 3 wyróżnione oferty)
-          ======================================================== */}
-      <section className="max-w-5xl mx-auto w-full px-4">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-4 gap-2">
-          <div>
-            <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">
-              {tr('Dostępne oferty', 'Verfügbare Angebote')}
+      {/* ============================================================
+          5. TWO-STEP OFFER COMPARISON (Terms before partner click)
+          ============================================================ */}
+      <section className="space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+              {tr('Porównanie wybranych ofert', 'Ausgewählte Angebote im Vergleich')}
             </h2>
-            <p className="text-xs sm:text-sm text-zinc-400 mt-0.5">
-              {tr('Przegląd przykładowych ofert instytucji finansowych.', 'Überblick über ausgewählte Finanzangebote.')}
+            <p className="text-sm text-[#A8B8D8]">
+              {tr(
+                'Kliknij „Zobacz warunki i pełne koszty”, aby sprawdzić źródło danych i ujawnienie afiliacyjne przed przejściem do banku.',
+                'Öffnen Sie zuerst Bedingungen & Kosten, bevor Sie zum Partner weitergehen.'
+              )}
             </p>
           </div>
-          <button
-            onClick={() => navigate('/loan')}
-            className="text-xs font-semibold text-[#DC143C] hover:text-white transition-colors flex items-center gap-1 self-start sm:self-auto cursor-pointer focus-visible:ring-1 focus-visible:ring-[#DC143C] outline-none"
+
+          <div
+            role="tablist"
+            aria-label={tr('Kategoria ofert', 'Angebotskategorie')}
+            className="inline-flex p-1 rounded-xl bg-[#0B1733] border border-white/[0.1] self-start sm:self-auto"
           >
-            <span>{tr('Wszystkie w kalkulatorze', 'Alle im Rechner')}</span>
-            <ArrowRight size={13} />
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={offerTab === 'cash'}
+              onClick={() => setOfferTab('cash')}
+              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                offerTab === 'cash'
+                  ? 'bg-[#22D3EE]/20 text-[#22D3EE]'
+                  : 'text-[#94A8CC] hover:text-white'
+              }`}
+            >
+              {tr('Finansowanie', 'Finanzierung')}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={offerTab === 'account'}
+              onClick={() => setOfferTab('account')}
+              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                offerTab === 'account'
+                  ? 'bg-[#22D3EE]/20 text-[#22D3EE]'
+                  : 'text-[#94A8CC] hover:text-white'
+              }`}
+            >
+              {tr('Konta bankowe', 'Bankkonten')}
+            </button>
+          </div>
+        </div>
+
+        <div className="p-3.5 rounded-xl bg-[#0B1733] border border-white/[0.08] flex items-start gap-2.5 text-xs text-[#A8B8D8]">
+          <AlertTriangle size={15} className="text-amber-300 shrink-0 mt-0.5" />
+          <p className="leading-relaxed">
+            {tr(AFFILIATE_DISCLOSURE.shortPl, AFFILIATE_DISCLOSURE.shortDe)}{' '}
+            <button
+              type="button"
+              onClick={() => navigate('/metodologia')}
+              className="text-[#22D3EE] hover:text-white underline cursor-pointer"
+            >
+              {tr('Kryteria sortowania', 'Sortierkriterien')}
+            </button>
+          </p>
         </div>
 
         {loadingOffers ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            {[1, 2, 3].map((n) => (
-              <div key={n} className="p-4 rounded-xl bg-[#18181b] border border-white/10 animate-pulse h-36" />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {[1, 2].map((n) => (
+              <div
+                key={n}
+                className="rf-panel p-6 h-44 animate-pulse bg-[#0E1B36]/60"
+              />
             ))}
           </div>
-        ) : offers.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            {offers.map((offer) => (
-              <div
-                key={offer.id}
-                className="p-4 sm:p-5 rounded-xl bg-[#18181b] border border-white/10 hover:border-white/20 transition-all flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2 mb-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-white/5 text-zinc-300 border border-white/10">
-                      {offer.category || tr('Produkt bankowy', 'Bankprodukt')}
-                    </span>
-                    {offer.comment && (
-                      <span className="text-[10px] font-medium text-emerald-400">
-                        {offer.comment}
-                      </span>
-                    )}
-                  </div>
-                  
-                  <h3 className="text-sm sm:text-base font-bold text-white mb-2 line-clamp-1">
-                    {offer.name}
-                  </h3>
-
-                  {offer.features && Array.isArray(offer.features) && offer.features.length > 0 && (
-                    <ul className="space-y-1 mb-3">
-                      {offer.features.slice(0, 2).map((f: string, fIdx: number) => (
-                        <li key={fIdx} className="text-xs text-zinc-400 flex items-center gap-1.5">
-                          <CheckCircle2 size={12} className="text-[#DC143C] shrink-0" />
-                          <span className="truncate">{f}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-
-                <div className="pt-3 mt-auto border-t border-white/5">
-                  <a
-                    href={`/api/go?offerId=${encodeURIComponent(offer.id)}&source=home`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-h-[44px] w-full py-2.5 px-4 rounded-xl bg-white/10 hover:bg-[#DC143C] text-white text-xs font-bold transition-all duration-200 flex items-center justify-center gap-1.5 group focus-visible:ring-2 focus-visible:ring-[#DC143C] focus-visible:outline-none"
-                  >
-                    <span>{tr('Sprawdź ofertę', 'Angebot prüfen')}</span>
-                    <ArrowRight size={13} className="group-hover:translate-x-0.5 transition-transform" />
-                  </a>
-                </div>
-              </div>
-            ))}
+        ) : offers.length === 0 ? (
+          <div className="rf-panel p-6 text-sm text-[#A8B8D8]">
+            {tr(
+              'Brak ofert do wyświetlenia dla wybranej kategorii. Przejdź do kalkulatora lub podstrony ofert.',
+              'Keine Angebote für diese Kategorie gefunden. Nutzen Sie den Rechner oder die Angebotsseite.'
+            )}
           </div>
         ) : (
-          <div className="p-6 sm:p-8 rounded-xl bg-[#18181b] border border-white/10 text-center">
-            <p className="text-xs sm:text-sm text-zinc-400 mb-3">
-              {tr('Sprawdź dostępne opcje po przejściu do kalkulatora.', 'Prüfen Sie verfügbare Optionen direkt im Rechner.')}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {offers.map((offer) => {
+              const needsCheck =
+                offer.verificationStatus !== 'verified' || !offer.lastCheckedDate;
+              return (
+                <div
+                  key={offer.id}
+                  className="rf-panel p-5 sm:p-6 flex flex-col justify-between gap-4"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-semibold text-[#22D3EE] uppercase tracking-wider">
+                          {offer.category}
+                        </p>
+                        <h3 className="font-display text-lg font-bold text-white leading-snug mt-0.5">
+                          {offer.name}
+                        </h3>
+                      </div>
+                      <span
+                        className={`text-[10px] font-semibold px-2 py-1 rounded-md shrink-0 ${
+                          needsCheck
+                            ? 'bg-amber-500/15 text-amber-200 border border-amber-400/25'
+                            : 'bg-[#39FF88]/10 text-[#39FF88] border border-[#39FF88]/25'
+                        }`}
+                      >
+                        {needsCheck
+                          ? tr('Wymaga weryfikacji', 'Prüfung erforderlich')
+                          : offer.lastCheckedDate}
+                      </span>
+                    </div>
+
+                    {offer.bonusBreakdown && (
+                      <p className="text-xs text-[#C7D4EE] leading-relaxed">
+                        {offer.bonusBreakdown}
+                      </p>
+                    )}
+
+                    {offer.keyFees && (
+                      <p className="text-xs text-[#A8B8D8]">
+                        <strong className="text-[#C7D4EE]">
+                          {tr('Opłaty:', 'Gebühren:')}
+                        </strong>{' '}
+                        {offer.keyFees}
+                      </p>
+                    )}
+
+                    {!offer.keyFees && offer.comment && (
+                      <p className="text-xs text-[#A8B8D8] leading-relaxed">
+                        {offer.comment}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="pt-3 border-t border-white/[0.07] flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-[11px] text-[#94A8CC]">
+                      {offer.sourceLabel || tr('Katalog redakcyjny', 'Redaktionskatalog')}
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        trackFunnelEvent('offer_terms_opened', {
+                          offerId: offer.id,
+                          category: 'home_comparison',
+                        });
+                        setSelectedOffer(offer);
+                      }}
+                      className="min-h-[40px] px-4 py-2 rounded-xl bg-[#22D3EE]/15 hover:bg-[#22D3EE] text-[#22D3EE] hover:text-[#04130A] border border-[#22D3EE]/35 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <span>
+                        {tr('Zobacz warunki i pełne koszty', 'Bedingungen & Kosten')}
+                      </span>
+                      <ArrowRight size={13} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* ============================================================
+          6. SEPARATED B2B SECTION (Sample preview + package test)
+          ============================================================ */}
+      <section className="rounded-2xl bg-[#09152E] border border-[#22D3EE]/30 p-6 sm:p-8 space-y-6">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div className="space-y-2 max-w-2xl">
+            <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#22D3EE]">
+              <Building2 size={15} />
+              <span>{tr('Strefa dla firm (B2B)', 'Bereich für Unternehmen (B2B)')}</span>
+            </div>
+            <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+              {tr(
+                'Sprawdź kontrahenta po NIP i KRS przed podpisaniem umowy',
+                'Geschäftspartner per NIP und KRS vor Vertragsabschluss prüfen'
+              )}
+            </h2>
+            <p className="text-sm text-[#A8B8D8] leading-relaxed">
+              {tr(
+                'Osobny moduł oparty na publicznych rejestrach (KRS, RDF, Biała Lista VAT MF). Zobacz najpierw strukturę przykładowego raportu.',
+                'Separates Modul auf Basis öffentlicher Register (KRS, RDF, MF-Whitelist). Sehen Sie zuerst einen Beispielbericht.'
+              )}
             </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-3 shrink-0">
             <button
-              onClick={() => navigate('/loan')}
-              className="min-h-[44px] px-6 py-2.5 rounded-xl bg-[#DC143C] hover:bg-[#b01030] text-white font-bold text-xs transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+              type="button"
+              onClick={() => {
+                const next = !showSampleReport;
+                setShowSampleReport(next);
+                if (next) trackFunnelEvent('b2b_sample_viewed', { category: 'b2b_sample' });
+              }}
+              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#22D3EE]/12 hover:bg-[#22D3EE]/20 border border-[#22D3EE]/40 text-xs sm:text-sm font-bold text-white inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
             >
-              {tr('Przejdź do kalkulatora', 'Zum Rechner')}
+              <FileSearch size={16} className="text-[#22D3EE]" />
+              <span>
+                {tr('Zobacz przykładowy raport firmy', 'Beispielbericht ansehen')}
+              </span>
+              {showSampleReport ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate('/firma')}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-white text-[#060D1F] hover:bg-[#E2ECFF] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            >
+              <span>{tr('Zamów raport', 'Bericht anfordern')}</span>
+              <ArrowRight size={15} />
+            </button>
+          </div>
+        </div>
+
+        {/* Toggleable sample report preview */}
+        {showSampleReport && (
+          <div className="p-5 rounded-xl bg-[#060D1F]/90 border border-white/[0.1] space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#22D3EE]">
+                  {tr('Podgląd zakresu przykładowego raportu', 'Vorschau des Berichtsumfangs')}
+                </p>
+                <h3 className="font-display text-lg font-bold text-white mt-0.5">
+                  {SAMPLE_B2B_REPORT.name}
+                </h3>
+                <p className="text-xs font-mono text-[#94A8CC] mt-0.5">
+                  NIP: {SAMPLE_B2B_REPORT.nip} • KRS: {SAMPLE_B2B_REPORT.krs} •{' '}
+                  {SAMPLE_B2B_REPORT.city}
+                </p>
+              </div>
+              <span className="text-[11px] font-mono text-[#94A8CC]">
+                {SAMPLE_B2B_REPORT.source}
+              </span>
+            </div>
+
+            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-[#C7D4EE]">
+              {(language === 'de'
+                ? SAMPLE_B2B_REPORT.fieldsDe
+                : SAMPLE_B2B_REPORT.fieldsPl
+              ).map((field) => (
+                <li key={field} className="flex items-start gap-2">
+                  <Check size={14} className="text-[#39FF88] shrink-0 mt-0.5" />
+                  <span>{field}</span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="pt-2 border-t border-white/[0.07] flex flex-wrap items-center justify-between gap-3 text-xs">
+              <span className="text-[#94A8CC]">
+                {tr(
+                  'Dane publiczne są punktem startowym i nie zastępują audytu prawnego.',
+                  'Öffentliche Daten ersetzen keine rechtliche Einzelprüfung.'
+                )}
+              </span>
+              <button
+                type="button"
+                onClick={() => navigate(`/firma?krs=${SAMPLE_B2B_REPORT.krs}`)}
+                className="text-[#22D3EE] hover:text-white font-semibold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <span>{tr('Otwórz pełną kartę w module KRS', 'Im KRS-Modul öffnen')}</span>
+                <ArrowRight size={13} />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Demand-validation packages (no fake prices or revenue guarantees) */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {b2bPackages.map((pkg) => (
+            <div
+              key={pkg.id}
+              className="p-4 rounded-xl bg-[#060D1F]/60 border border-white/[0.08] flex flex-col justify-between gap-3"
+            >
+              <div className="space-y-1.5">
+                <h3 className="font-display text-sm font-bold text-white">{pkg.name}</h3>
+                <p className="text-xs text-[#A8B8D8] leading-relaxed">{pkg.scope}</p>
+              </div>
+              <div className="space-y-2 pt-2 border-t border-white/[0.06]">
+                <p className="text-[10px] text-[#94A8CC]">{pkg.note}</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    trackFunnelEvent('b2b_package_interest', { packageId: pkg.id });
+                    setSelectedPackageMsg(
+                      tr(
+                        `Zainteresowanie pakietem „${pkg.name}” — przejdź do modułu /firma lub napisz na ${EDITORIAL_AUTHOR.email}.`,
+                        `Interesse an „${pkg.name}“ – nutzen Sie das Modul /firma oder schreiben Sie an ${EDITORIAL_AUTHOR.email}.`
+                      )
+                    );
+                  }}
+                  className="text-xs font-semibold text-[#22D3EE] hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <span>{tr('Zgłoś zainteresowanie', 'Interesse vormerken')}</span>
+                  <ArrowRight size={12} />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {selectedPackageMsg && (
+          <div className="p-3 rounded-xl bg-[#22D3EE]/10 border border-[#22D3EE]/30 text-xs text-white flex items-center justify-between gap-3">
+            <span>{selectedPackageMsg}</span>
+            <button
+              type="button"
+              onClick={() => navigate('/firma')}
+              className="shrink-0 font-bold text-[#39FF88] hover:underline cursor-pointer"
+            >
+              {tr('Otwórz /firma →', '/firma öffnen →')}
             </button>
           </div>
         )}
       </section>
 
-      {/* ========================================================
-          SEKCJA 5 — PROTOKÓŁ (Subtelna, dodatkowa funkcja)
-          ======================================================== */}
-      <section className="max-w-4xl mx-auto w-full px-4">
-        <div className="p-5 sm:p-6 rounded-2xl bg-[#18181b] border border-white/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-[#DC143C]/10 border border-[#DC143C]/20 flex items-center justify-center text-[#DC143C] shrink-0 mt-0.5">
-              <ShieldAlert size={20} />
-            </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-black text-white tracking-tight">
-                {tr('Masz już kredyty?', 'Haben Sie bereits Kredite?')}
-              </h2>
-              <p className="text-xs sm:text-sm text-zinc-300 mt-0.5 leading-relaxed">
-                {tr('Sprawdź, czy możesz ograniczyć koszt swojego finansowania.', 'Prüfen Sie, ob Sie Ihre Finanzierungskosten senken können.')}
-              </p>
-            </div>
+      {/* ============================================================
+          7. EDITORIAL TRUST, METHODOLOGY & SEO GUIDES STRIP
+          ============================================================ */}
+      <section className="space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="font-display text-2xl font-extrabold text-white tracking-tight flex items-center gap-2">
+              <BookOpen size={20} className="text-[#22D3EE]" />
+              <span>{tr('Poradniki i metodyka', 'Ratgeber & Methodik')}</span>
+            </h2>
+            <p className="text-sm text-[#A8B8D8]">
+              {tr(
+                'Materiały redakcyjne podpisane przez Zespół RaportFinansowy24.',
+                'Redaktionelle Leitfäden von Team RaportFinansowy24.'
+              )}
+            </p>
           </div>
-
-          <button
-            onClick={() => navigate('/protokol')}
-            className="min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-xl bg-white/10 hover:bg-[#DC143C] text-white font-bold text-xs sm:text-sm transition-all duration-200 cursor-pointer flex items-center justify-center gap-1.5 shrink-0 active:scale-95 focus-visible:ring-2 focus-visible:ring-[#DC143C] focus-visible:outline-none"
-          >
-            <span>{tr('Uruchom audyt', 'Audit starten')}</span>
-            <ArrowRight size={14} />
-          </button>
-        </div>
-      </section>
-
-      {/* ========================================================
-          SEKCJA VIRAL — PROGRAM POLECEŃ (Zyskaj Raporty Premium)
-          ======================================================== */}
-      <section className="max-w-4xl mx-auto w-full px-4">
-        <div className="relative overflow-hidden p-5 sm:p-6 rounded-2xl bg-gradient-to-br from-[#1c1216] via-[#16161d] to-[#111116] border border-[#DC143C]/30 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
-          <div className="absolute top-0 right-0 w-48 h-48 bg-[#DC143C]/10 rounded-full blur-2xl pointer-events-none" />
-
-          <div className="flex items-start gap-3.5 relative z-10">
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#DC143C] to-[#8B0000] flex items-center justify-center text-white shrink-0 shadow-lg shadow-[#DC143C]/30 mt-0.5">
-              <Gift size={22} className="animate-bounce" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/30 flex items-center gap-1">
-                  <Crown size={10} /> {tr('Program Poleceń', 'Empfehlungsprogramm')}
-                </span>
-                <span className="text-xs text-emerald-400 font-semibold">{tr('+2 Raporty za znajomego', '+2 Berichte pro Empfehlung')}</span>
-              </div>
-              <h2 className="text-base sm:text-lg font-black text-white tracking-tight mt-1">
-                {tr('Polecaj i Odbieraj Raporty Premium B2B', 'Empfehlen & B2B-Premium-Berichte sichern')}
-              </h2>
-              <p className="text-xs text-zinc-300 mt-0.5 leading-relaxed max-w-lg">
-                {tr(
-                  'Zyskaj nielimitowany dostęp do oficjalnych audytów PDF i wskaźników ryzyka upadłości Altman Z-Score. Każde polecenie daje darmowe raporty dla Ciebie i znajomego.',
-                  'Erhalten Sie unbegrenzten Zugang zu offiziellen PDF-Audits und Altman-Z-Score-Insolvenzindikatoren. Jede Empfehlung schenkt Ihnen und Ihrem Kontakt kostenlose Berichte.'
-                )}
-              </p>
-            </div>
-          </div>
-
-          <button
-            onClick={() => window.dispatchEvent(new CustomEvent('open_referral_modal'))}
-            className="min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:opacity-95 text-black font-black text-xs sm:text-sm transition-all duration-200 cursor-pointer flex items-center justify-center gap-2 shrink-0 active:scale-95 shadow-md shadow-amber-500/20 relative z-10"
-          >
-            <Gift size={15} />
-            <span>{tr('Twój kod & bonus', 'Ihr Code & Bonus')}</span>
-            <ArrowRight size={14} />
-          </button>
-        </div>
-      </section>
-
-      {/* ========================================================
-          SEKCJA 6 — OSOBISTY DORADCA FINANSOWY — WYBIERZ SWÓJ CEL
-          ======================================================== */}
-      <section className="max-w-4xl mx-auto w-full px-4">
-        <div className="p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-[#18181f] via-[#121217] to-[#0c0c10] border border-white/10 shadow-xl space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
-                  <CheckCircle2 size={11} /> {tr('Usługa dla osób prywatnych', 'Service für Privatpersonen')}
-                </span>
-                <span className="text-xs text-zinc-400">{tr('100% bezpłatnie', '100% kostenlos')}</span>
-              </div>
-              <h2 className="text-lg sm:text-xl font-black text-white tracking-tight mt-1">
-                {tr('W czym możemy Ci dzisiaj pomóc?', 'Wobei dürfen wir Ihnen heute helfen?')}
-              </h2>
-              <p className="text-xs sm:text-sm text-zinc-300 mt-0.5">
-                {tr(
-                  'Wybierz obszar, a nasz algorytm przekieruje Cię bezpośrednio do wyliczeń i ofert:',
-                  'Wählen Sie einen Bereich, und unser Algorithmus führt Sie direkt zu Berechnungen und Angeboten:'
-                )}
-              </p>
-            </div>
-            
+          <div className="flex items-center gap-4 text-xs font-semibold">
             <button
-              onClick={() => navigate('/protokol')}
-              className="text-xs text-amber-300 hover:text-amber-200 font-bold flex items-center gap-1 self-start sm:self-center transition-colors cursor-pointer"
+              type="button"
+              onClick={() => navigate('/metodologia')}
+              className="inline-flex items-center gap-1 text-[#C7D4EE] hover:text-white cursor-pointer"
             >
-              <span>{tr('Pełna diagnoza AI portfela', 'Vollständige KI-Portfolioanalyse')}</span>
+              <ShieldCheck size={14} className="text-[#39FF88]" />
+              <span>{tr('Metodyka', 'Methodik')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/poradniki')}
+              className="inline-flex items-center gap-1 text-[#22D3EE] hover:text-white cursor-pointer"
+            >
+              <span>{tr('Wszystkie poradniki', 'Alle Ratgeber')}</span>
               <ArrowRight size={13} />
             </button>
           </div>
+        </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-            {/* Opcja 1 */}
-            <div 
-              onClick={() => navigate('/loan')}
-              className="p-4 rounded-2xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/5 hover:border-[#DC143C]/40 transition-all cursor-pointer flex items-center justify-between group"
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          {EDITORIAL_GUIDES.map((guide) => (
+            <button
+              key={guide.slug}
+              type="button"
+              onClick={() => navigate(`/poradniki/${guide.slug}`)}
+              className="rf-panel rf-panel-interactive p-5 text-left flex flex-col justify-between gap-3 cursor-pointer"
             >
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#DC143C]/10 text-[#DC143C] flex items-center justify-center font-bold shrink-0 group-hover:scale-105 transition-transform">
-                  <Zap size={20} />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-white group-hover:text-[#DC143C] transition-colors">
-                    {tr('Potrzebuję gotówki lub pożyczki', 'Ich brauche Bargeld oder einen Kredit')}
-                  </h3>
-                  <p className="text-[11px] text-zinc-400">
-                    {tr('Kalkulator rat, porównanie RRSO i szybka weryfikacja online', 'Ratenrechner, Effektivzins-Vergleich & schnelle Online-Prüfung')}
-                  </p>
-                </div>
+              <div className="space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#22D3EE]">
+                  {tr(guide.categoryPl, guide.categoryDe)}
+                </p>
+                <h3 className="font-display text-sm font-bold text-white leading-snug">
+                  {tr(guide.titlePl, guide.titleDe)}
+                </h3>
               </div>
-              <ChevronRight size={16} className="text-zinc-500 group-hover:text-white group-hover:translate-x-1 transition-all shrink-0 ml-2" />
-            </div>
+              <span className="text-xs font-semibold text-[#94A8CC] inline-flex items-center gap-1">
+                <span>{tr(guide.readTimePl, guide.readTimeDe)}</span>
+                <ArrowRight size={12} className="text-[#22D3EE]" />
+              </span>
+            </button>
+          ))}
+        </div>
 
-            {/* Opcja 2 */}
-            <div 
-              onClick={() => navigate('/konta')}
-              className="p-4 rounded-2xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/5 hover:border-amber-500/40 transition-all cursor-pointer flex items-center justify-between group"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center font-bold shrink-0 group-hover:scale-105 transition-transform">
-                  <Gift size={20} />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-white group-hover:text-amber-400 transition-colors">
-                    {tr('Chcę darmowe konto z premią', 'Kostenloses Konto mit Prämie')}
-                  </h3>
-                  <p className="text-[11px] text-zinc-400">
-                    {tr('Konta 0 zł bez opłat + aktualne premie gotówkowe', '0-zł-Konten ohne Gebühren + aktuelle Geldprämien')}
-                  </p>
-                </div>
-              </div>
-              <ChevronRight size={16} className="text-zinc-500 group-hover:text-white group-hover:translate-x-1 transition-all shrink-0 ml-2" />
-            </div>
-
-            {/* Opcja 3 */}
-            <div 
-              onClick={() => navigate('/loan?goal=debt')}
-              className="p-4 rounded-2xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/5 hover:border-[#DC143C]/40 transition-all cursor-pointer flex items-center justify-between group"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center font-bold shrink-0 group-hover:scale-105 transition-transform">
-                  <CreditCard size={20} />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-white group-hover:text-purple-400 transition-colors">
-                    {tr('Chcę zmniejszyć obecne raty', 'Bestehende Raten reduzieren')}
-                  </h3>
-                  <p className="text-[11px] text-zinc-400">
-                    {tr('Konsolidacja: połącz kilka kredytów w 1 tańszy', 'Umschuldung: Mehrere Kredite in 1 günstigeren bündeln')}
-                  </p>
-                </div>
-              </div>
-              <ChevronRight size={16} className="text-zinc-500 group-hover:text-white group-hover:translate-x-1 transition-all shrink-0 ml-2" />
-            </div>
-
-            {/* Opcja 4 */}
-            <div 
-              onClick={() => navigate('/savings')}
-              className="p-4 rounded-2xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/5 hover:border-emerald-500/40 transition-all cursor-pointer flex items-center justify-between group"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center font-bold shrink-0 group-hover:scale-105 transition-transform">
-                  <PiggyBank size={20} />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-white group-hover:text-emerald-400 transition-colors">
-                    {tr('Chcę bezpiecznie pomnożyć oszczędności', 'Ersparnisse sicher vermehren')}
-                  </h3>
-                  <p className="text-[11px] text-zinc-400">
-                    {tr('Lokaty i konta oszczędnościowe z wysokim oprocentowaniem', 'Festgeld und Sparkonten mit attraktiven Zinssätzen')}
-                  </p>
-                </div>
-              </div>
-              <ChevronRight size={16} className="text-zinc-500 group-hover:text-white group-hover:translate-x-1 transition-all shrink-0 ml-2" />
-            </div>
-          </div>
+        <div className="pt-2 flex flex-wrap items-center justify-between gap-3 text-xs text-[#94A8CC]">
+          <span>
+            {tr('Redakcja i korekty:', 'Redaktion:')}{' '}
+            <strong className="text-[#C7D4EE]">{EDITORIAL_AUTHOR.name}</strong>
+          </span>
+          <a
+            href={`mailto:${EDITORIAL_AUTHOR.email}`}
+            className="inline-flex items-center gap-1.5 text-[#22D3EE] hover:text-white transition-colors"
+          >
+            <Mail size={13} />
+            <span>{EDITORIAL_AUTHOR.email}</span>
+          </a>
         </div>
       </section>
 
+      {/* Modals */}
+      <NeedAdvisorWizard
+        isOpen={wizardOpen}
+        onClose={() => setWizardOpen(false)}
+        onSelectRoute={(route, reason) => {
+          setWizardOpen(false);
+          setWizardBanner(reason);
+          navigate(route);
+        }}
+      />
+
+      <OfferComparisonModal
+        offer={selectedOffer}
+        source="home-comparison"
+        onClose={() => setSelectedOffer(null)}
+      />
     </div>
   );
 }

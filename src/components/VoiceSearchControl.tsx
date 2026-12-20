@@ -303,19 +303,19 @@ export const VoiceSearchControl: React.FC = () => {
         aria-expanded={isOpen}
         aria-pressed={isListening}
         title={tr('Szukaj głosowo (np. „pokaż kredyty hipoteczne”)', 'Sprachsuche (z. B. „Zeige Hypothekenkredite“)')}
-        className={`relative flex items-center justify-center p-2 rounded-full text-xs font-semibold transition-all cursor-pointer border whitespace-nowrap ${
+        className={`relative flex items-center justify-center p-2 rounded-lg text-xs font-semibold transition-all cursor-pointer border whitespace-nowrap ${
           isListening
-            ? 'bg-[#DC143C] text-white border-[#DC143C] shadow-md shadow-[#DC143C]/40'
+            ? 'bg-[#22D3EE] text-[#04130A] border-[#22D3EE]'
             : isOpen
-            ? 'bg-white/10 text-white border-white/20'
-            : 'text-zinc-300 hover:text-white bg-white/[0.04] hover:bg-white/[0.09] border-white/[0.08]'
+            ? 'bg-[#132347] text-white border-[#22D3EE]/40'
+            : 'text-[#C7D4EE] hover:text-white bg-[#0E1B36] hover:bg-[#132347] border-white/[0.08]'
         }`}
       >
-        <Mic size={17} className={isListening ? 'animate-pulse text-white' : 'text-zinc-300'} />
+        <Mic size={16} className={isListening ? 'animate-pulse text-[#04130A]' : 'text-[#22D3EE]'} />
         {isListening && (
           <span
             aria-hidden="true"
-            className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 border border-[#09090b] animate-ping"
+            className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#39FF88] border border-[#060D1F] animate-ping"
           />
         )}
       </button>
@@ -327,7 +327,7 @@ export const VoiceSearchControl: React.FC = () => {
           <div
             role="dialog"
             aria-label={tr('Wyszukiwarka głosowa produktów finansowych', 'Sprachsuche für Finanzprodukte')}
-            className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2.5 sm:w-[440px] max-h-[82vh] bg-[#111115] border border-white/10 rounded-2xl shadow-2xl z-50 flex flex-col overflow-hidden"
+            className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2.5 sm:w-[440px] max-h-[82vh] bg-[#0B1733] border border-white/[0.12] rounded-2xl shadow-2xl z-50 flex flex-col overflow-hidden"
           >
             {/* Header */}
             <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between bg-white/[0.03]">
@@ -335,8 +335,8 @@ export const VoiceSearchControl: React.FC = () => {
                 <div
                   className={`w-8 h-8 rounded-xl flex items-center justify-center border ${
                     isListening
-                      ? 'bg-[#DC143C]/20 border-[#DC143C]/50 text-[#DC143C]'
-                      : 'bg-white/[0.05] border-white/10 text-zinc-300'
+                      ? 'bg-[#22D3EE]/20 border-[#22D3EE]/50 text-[#22D3EE]'
+                      : 'bg-white/[0.05] border-white/10 text-[#C7D4EE]'
                   }`}
                 >
                   {isListening ? <Volume2 size={16} className="animate-pulse" /> : <Mic size={16} />}
@@ -374,8 +374,8 @@ export const VoiceSearchControl: React.FC = () => {
                     disabled={!speechSupported && !isListening}
                     className={`flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                       isListening
-                        ? 'bg-zinc-800 hover:bg-zinc-700 text-white border border-white/15'
-                        : 'bg-[#DC143C] hover:bg-[#b81032] text-white shadow-sm shadow-[#DC143C]/30'
+                        ? 'bg-slate-800 hover:bg-slate-700 text-white border border-white/15'
+                        : 'rf-btn-primary'
                     }`}
                   >
                     {isListening ? (
@@ -392,10 +392,10 @@ export const VoiceSearchControl: React.FC = () => {
                   </button>
 
                   {isListening && (
-                    <div className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#DC143C]/15 border border-[#DC143C]/30 text-[#ff6b81] text-[11px] font-semibold">
-                      <span className="w-1.5 h-3 bg-[#DC143C] rounded-full animate-pulse" />
-                      <span className="w-1.5 h-4 bg-[#DC143C] rounded-full animate-pulse [animation-delay:150ms]" />
-                      <span className="w-1.5 h-2.5 bg-[#DC143C] rounded-full animate-pulse [animation-delay:300ms]" />
+                    <div className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#22D3EE]/15 border border-[#22D3EE]/35 text-[#22D3EE] text-[11px] font-semibold">
+                      <span className="w-1.5 h-3 bg-[#22D3EE] rounded-full animate-pulse" />
+                      <span className="w-1.5 h-4 bg-[#39FF88] rounded-full animate-pulse [animation-delay:150ms]" />
+                      <span className="w-1.5 h-2.5 bg-[#22D3EE] rounded-full animate-pulse [animation-delay:300ms]" />
                       <span className="ml-1">{tr('Nagrywanie', 'Aufnahme')}</span>
                     </div>
                   )}
@@ -456,7 +456,7 @@ export const VoiceSearchControl: React.FC = () => {
                       key={sample}
                       type="button"
                       onClick={() => handleSampleClick(sample)}
-                      className="px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-[#DC143C]/20 border border-white/[0.08] hover:border-[#DC143C]/40 text-[11px] text-zinc-300 hover:text-white transition-colors cursor-pointer"
+                      className="px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-[#22D3EE]/15 border border-white/[0.08] hover:border-[#22D3EE]/40 text-[11px] text-[#C7D4EE] hover:text-white transition-colors cursor-pointer"
                     >
                       „{sample}”
                     </button>
@@ -469,13 +469,13 @@ export const VoiceSearchControl: React.FC = () => {
                 <div className="pt-2 border-t border-white/10 space-y-2.5">
                   {matchedIntent ? (
                     <>
-                      <div className="p-3 rounded-xl bg-[#DC143C]/10 border border-[#DC143C]/30 flex items-center justify-between gap-2">
+                      <div className="p-3 rounded-xl bg-[#22D3EE]/10 border border-[#22D3EE]/30 flex items-center justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#ff768a]">
+                          <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#22D3EE]">
                             <Sparkles size={12} />
                             <span>{language === 'de' ? matchedIntent.categoryLabelDe : matchedIntent.categoryLabelPl}</span>
                           </div>
-                          <p className="text-[11px] text-zinc-300 mt-0.5 line-clamp-2">
+                          <p className="text-[11px] text-[#C7D4EE] mt-0.5 line-clamp-2">
                             {language === 'de' ? matchedIntent.descriptionDe : matchedIntent.descriptionPl}
                           </p>
                         </div>
@@ -483,7 +483,7 @@ export const VoiceSearchControl: React.FC = () => {
                         <button
                           type="button"
                           onClick={handleNavigateIntent}
-                          className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#DC143C] hover:bg-[#b81032] text-white text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                          className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#39FF88] hover:brightness-105 text-[#04130A] text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
                         >
                           <span>{tr('Otwórz', 'Öffnen')}</span>
                           <ArrowRight size={12} />
@@ -491,8 +491,8 @@ export const VoiceSearchControl: React.FC = () => {
                       </div>
 
                       {isLoadingOffers ? (
-                        <div className="flex items-center justify-center gap-2 py-4 text-xs text-zinc-400">
-                          <Loader2 size={14} className="animate-spin text-[#DC143C]" />
+                        <div className="flex items-center justify-center gap-2 py-4 text-xs text-[#94A8CC]">
+                          <Loader2 size={14} className="animate-spin text-[#22D3EE]" />
                           <span>{tr('Dopasowuję aktualne oferty banków...', 'Passende Bankangebote werden geladen...')}</span>
                         </div>
                       ) : matchedOffers.length > 0 ? (
@@ -515,7 +515,7 @@ export const VoiceSearchControl: React.FC = () => {
                                 href={`/api/go?offerId=${encodeURIComponent(offer.id)}&source=voice`}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-[#DC143C] text-white text-[11px] font-semibold transition-colors whitespace-nowrap"
+                                className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#22D3EE]/15 hover:bg-[#22D3EE] text-[#22D3EE] hover:text-[#04130A] text-[11px] font-semibold transition-colors whitespace-nowrap"
                               >
                                 <span>{tr('Sprawdź', 'Prüfen')}</span>
                                 <ExternalLink size={11} />
@@ -524,7 +524,7 @@ export const VoiceSearchControl: React.FC = () => {
                           ))}
                         </div>
                       ) : (
-                        <p className="text-[11px] text-zinc-400 py-1">
+                        <p className="text-[11px] text-[#94A8CC] py-1">
                           {tr(
                             'Przekierowano do dedykowanego kalkulatora powyżej — skorzystaj z sekcji głównej.',
                             'Zum passenden Rechner oben weitergeleitet — nutzen Sie den Hauptbereich.'
@@ -534,7 +534,7 @@ export const VoiceSearchControl: React.FC = () => {
                     </>
                   ) : (
                     <div className="p-3 rounded-xl bg-white/[0.03] border border-white/[0.08] space-y-2">
-                      <p className="text-xs text-zinc-300">
+                      <p className="text-xs text-[#C7D4EE]">
                         {tr(
                           'Nie rozpoznano konkretnej kategorii produktu. Spróbuj słowa kluczowego: hipoteka, kredyt gotówkowy, konto z premią, lokata lub analiza firmy.',
                           'Keine konkrete Produktkategorie erkannt. Versuchen Sie: Hypothek, Ratenkredit, Girokonto, Sparen oder Firmenanalyse.'
@@ -547,7 +547,7 @@ export const VoiceSearchControl: React.FC = () => {
                           navigate('/protokol');
                           setIsOpen(false);
                         }}
-                        className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#ff768a] hover:text-white transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#22D3EE] hover:text-white transition-colors cursor-pointer"
                       >
                         <span>{tr('Uruchom Doradcę AI', 'KI-Berater starten')}</span>
                         <ArrowRight size={12} />

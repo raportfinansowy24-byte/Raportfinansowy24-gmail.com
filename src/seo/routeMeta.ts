@@ -286,6 +286,170 @@ export const SEO_ROUTES: Record<string, SeoRoute> = {
     ],
     faqs: [],
   },
+  "/metodologia": {
+    canonicalPath: "/metodologia",
+    title: "Metodyka porównań i ujawnienie afiliacyjne – RaportFinansowy24",
+    description:
+      "Dowiedz się, jak RaportFinansowy24 sortuje oferty, weryfikuje dane, ujawnia współpracę afiliacyjną i przyjmuje zgłoszenia poprawek.",
+    eyebrow: "Przejrzystość",
+    heading: "Metodyka porównań, źródła danych i model wynagrodzenia",
+    intro:
+      "Strona wyjaśnia kryteria prezentacji produktów finansowych, źródła referencyjne (NBP, GPW Benchmark, BFG, KRS/MF) oraz zasady oznaczania linków afiliacyjnych.",
+    sections: [
+      {
+        heading: "Model afiliacyjny i sortowanie",
+        paragraphs: [
+          "Serwis może otrzymywać wynagrodzenie od partnerów za przejścia lub wnioski. Nie podwyższa to kosztów użytkownika. Oferty z pełnymi danymi i RRSO są wyróżniane przejrzystością informacji.",
+        ],
+        links: [
+          { label: "Poradniki finansowe", href: "/poradniki" },
+          { label: "Kalkulator kredytu", href: "/loan" },
+        ],
+      },
+      {
+        heading: "Autor i korekty",
+        paragraphs: [
+          "Redakcją opiekuje się Zespół RaportFinansowy24. Zgłoszenia błędów i nieaktualnych warunków: raportfinansowy24@gmail.com.",
+        ],
+      },
+    ],
+    faqs: [
+      {
+        question: "Czy link afiliacyjny zwiększa koszt produktu?",
+        answer:
+          "Nie. Opłaty i oprocentowanie zależą wyłącznie od umowy z właściwą instytucją finansową.",
+      },
+    ],
+  },
+  "/poradniki": {
+    canonicalPath: "/poradniki",
+    title: "Poradniki finansowe – RRSO, konta, hipoteka i KRS | RaportFinansowy24",
+    description:
+      "Praktyczne poradniki Zespołu RaportFinansowy24: jak porównywać RRSO, czytać regulaminy premii za konto, planować hipotekę i sprawdzać firmy po NIP/KRS.",
+    eyebrow: "Baza wiedzy",
+    heading: "Poradniki finansowe bez żargonu",
+    intro:
+      "Krótkie opracowania edukacyjne przygotowane przez Zespół RaportFinansowy24 z odnośnikami do oficjalnych źródeł publicznych.",
+    sections: [
+      {
+        heading: "Dostępne opracowania",
+        paragraphs: [
+          "Wybierz temat, aby zapoznać się z listą kontrolną przed podpisaniem umowy lub wyborem oferty.",
+        ],
+        links: [
+          { label: "RRSO a całkowity koszt kredytu", href: "/poradniki/rrso-i-calkowity-koszt-kredytu" },
+          { label: "Premia 650 zł czy 900 zł — jak czytać regulaminy", href: "/poradniki/jak-czytac-premie-za-konto" },
+          { label: "Hipoteka: wkład własny i stopy", href: "/poradniki/hipoteka-wklad-wlasny-i-stopy" },
+          { label: "Jak sprawdzić firmę po NIP i KRS", href: "/poradniki/jak-sprawdzic-firme-krs-nip" },
+        ],
+      },
+    ],
+    faqs: [],
+  },
+  "/poradniki/rrso-i-calkowity-koszt-kredytu": {
+    canonicalPath: "/poradniki/rrso-i-calkowity-koszt-kredytu",
+    title: "RRSO a całkowity koszt kredytu – poradnik RaportFinansowy24",
+    description:
+      "Dlaczego najniższa miesięczna rata nie zawsze oznacza najtańszy kredyt i jak czytać przykład reprezentatywny przed podpisaniem umowy.",
+    eyebrow: "Kredyt gotówkowy",
+    heading: "RRSO a całkowity koszt kredytu: jak porównywać oferty bez pułapki samej raty",
+    intro:
+      "Wyjaśniamy rolę RRSO, prowizji, ubezpieczenia i okresu spłaty przy porównywaniu kredytów konsumenckich.",
+    sections: [
+      {
+        heading: "Porównuj identyczną kwotę i okres",
+        paragraphs: [
+          "Sama wysokość raty zależy mocno od długości okresu spłaty. Rzetelne porównanie wymaga zestawienia tych samych założeń oraz sprawdzenia całkowitej kwoty do zapłaty.",
+        ],
+        links: [{ label: "Otwórz kalkulator kredytu", href: "/loan" }],
+      },
+    ],
+    faqs: [
+      {
+        question: "Czy niższe RRSO zawsze oznacza niższy całkowity koszt?",
+        answer:
+          "Przy tej samej kwocie, okresie i rodzaju rat — co do zasady tak. Zawsze porównuj też całkowitą kwotę do zapłaty.",
+      },
+    ],
+  },
+  "/poradniki/jak-czytac-premie-za-konto": {
+    canonicalPath: "/poradniki/jak-czytac-premie-za-konto",
+    title: "Premia 650 zł czy 900 zł? Regulaminy kont – RaportFinansowy24",
+    description:
+      "Jak odróżnić bezpośrednią premię gotówkową od warunkowego cashbacku i promocji łączonych przy zakładaniu konta bankowego.",
+    eyebrow: "Konta bankowe",
+    heading: "Premia 650 zł czy 900 zł? Jak czytać regulaminy promocji kont bankowych",
+    intro:
+      "Wyjaśniamy, skąd biorą się różne kwoty premii w rankingach i na co zwrócić uwagę przed otwarciem rachunku.",
+    sections: [
+      {
+        heading: "Premia bezpośrednia kontra pakiet łączony",
+        paragraphs: [
+          "Niższe kwoty (np. do 650 zł) często dotyczą pojedynczego mechanizmu cashback, a wyższe (np. 900 zł i więcej) sumują kilka osobnych warunków i promocji.",
+        ],
+        links: [{ label: "Porównaj konta bankowe", href: "/konta" }],
+      },
+    ],
+    faqs: [
+      {
+        question: "Czy premia za konto jest zawsze bezwarunkowa?",
+        answer:
+          "Nie. Wypłata zależy od spełnienia warunków aktywności oraz terminów z regulaminu promocji banku.",
+      },
+    ],
+  },
+  "/poradniki/hipoteka-wklad-wlasny-i-stopy": {
+    canonicalPath: "/poradniki/hipoteka-wklad-wlasny-i-stopy",
+    title: "Hipoteka: wkład własny, marża i stopy – RaportFinansowy24",
+    description:
+      "Jak zaplanować bezpieczną ratę kredytu hipotecznego, uwzględnić koszty okołokredytowe i sprawdzić oficjalne stopy NBP.",
+    eyebrow: "Kredyt hipoteczny",
+    heading: "Kredyt hipoteczny: wkład własny, marża i ryzyko zmiany stóp procentowych",
+    intro:
+      "Praktyczne wprowadzenie do porównywania kredytów mieszkaniowych bez opierania się wyłącznie na maksymalnej zdolności.",
+    sections: [
+      {
+        heading: "Bufor bezpieczeństwa i koszty dodatkowe",
+        paragraphs: [
+          "Oprócz raty uwzględnij wkład własny, ubezpieczenia, wycenę nieruchomości oraz opłaty notarialne. Aktualne stopy sprawdzaj na nbp.pl oraz gpwbenchmark.pl.",
+        ],
+        links: [{ label: "Otwórz symulator hipoteki", href: "/mortgage" }],
+      },
+    ],
+    faqs: [
+      {
+        question: "Gdzie sprawdzić aktualne stopy procentowe NBP?",
+        answer:
+          "Bezpośrednio na oficjalnych stronach NBP (nbp.pl) oraz administratora wskaźników GPW Benchmark (gpwbenchmark.pl).",
+      },
+    ],
+  },
+  "/poradniki/jak-sprawdzic-firme-krs-nip": {
+    canonicalPath: "/poradniki/jak-sprawdzic-firme-krs-nip",
+    title: "Jak sprawdzić firmę po NIP i KRS – poradnik B2B RaportFinansowy24",
+    description:
+      "Checklista weryfikacji kontrahenta w Białej Liście VAT MF, KRS oraz sprawozdaniach finansowych RDF przed umową B2B.",
+    eyebrow: "Dla firm (B2B)",
+    heading: "Jak sprawdzić kontrahenta po NIP i KRS przed podpisaniem umowy B2B",
+    intro:
+      "Dowiedz się, które publiczne rejestry warto zweryfikować przed przelewem lub udzieleniem odroczonego terminu płatności.",
+    sections: [
+      {
+        heading: "Biała Lista VAT i sprawozdania RDF",
+        paragraphs: [
+          "Zweryfikuj numer NIP, rachunek bankowy na Białej Liście MF, sposób reprezentacji w KRS oraz podstawowe wskaźniki z raportów finansowych.",
+        ],
+        links: [{ label: "Przejdź do modułu B2B", href: "/firma" }],
+      },
+    ],
+    faqs: [
+      {
+        question: "Czy raport B2B zastępuje indywidualny audyt prawny?",
+        answer:
+          "Nie. Dane z rejestrów publicznych stanowią punkt startowy do oceny ryzyka kontrahenta.",
+      },
+    ],
+  },
 };
 
 export const SEO_ROUTES_DE: Record<string, SeoRoute> = {
@@ -561,6 +725,115 @@ export const SEO_ROUTES_DE: Record<string, SeoRoute> = {
     ],
     faqs: [],
   },
+  "/metodologia": {
+    canonicalPath: "/metodologia",
+    title: "Methodik & Offenlegung von Partnerlinks – RaportFinansowy24",
+    description:
+      "Erfahren Sie, wie RaportFinansowy24 Angebote sortiert, Daten prüft, Provisionen offenlegt und Korrekturen verarbeitet.",
+    eyebrow: "Transparenz",
+    heading: "Vergleichsmethodik, Datenquellen und Vergütungsmodell",
+    intro:
+      "Diese Seite erläutert Sortierkriterien, offizielle Referenzquellen sowie die Kennzeichnung von Partnerlinks.",
+    sections: [
+      {
+        heading: "Offenlegung & Redaktion",
+        paragraphs: [
+          "Herausgeber: Team RaportFinansowy24. Korrekturen bitte an raportfinansowy24@gmail.com.",
+        ],
+        links: [
+          { label: "Ratgeber", href: "/poradniki" },
+          { label: "Kreditrechner", href: "/loan" },
+        ],
+      },
+    ],
+    faqs: [],
+  },
+  "/poradniki": {
+    canonicalPath: "/poradniki",
+    title: "Finanzratgeber – RRSO, Konten, Hypothek & KRS | RaportFinansowy24",
+    description:
+      "Kompakte Leitfäden von Team RaportFinansowy24 zu Effektivzins, Kontoprämien, Baufinanzierung und B2B-Prüfung.",
+    eyebrow: "Wissensbereich",
+    heading: "Finanzratgeber ohne Fachjargon",
+    intro: "Kompakte Leitfäden mit Verweisen auf offizielle Quellen.",
+    sections: [
+      {
+        heading: "Verfügbare Beiträge",
+        paragraphs: ["Wählen Sie ein Thema für den direkten Einstieg."],
+        links: [
+          { label: "RRSO vs. Gesamtkosten", href: "/poradniki/rrso-i-calkowity-koszt-kredytu" },
+          { label: "Kontoprämien richtig lesen", href: "/poradniki/jak-czytac-premie-za-konto" },
+          { label: "Baufinanzierung & Zinsrisiko", href: "/poradniki/hipoteka-wklad-wlasny-i-stopy" },
+          { label: "Geschäftspartner per NIP/KRS prüfen", href: "/poradniki/jak-sprawdzic-firme-krs-nip" },
+        ],
+      },
+    ],
+    faqs: [],
+  },
+  "/poradniki/rrso-i-calkowity-koszt-kredytu": {
+    canonicalPath: "/poradniki/rrso-i-calkowity-koszt-kredytu",
+    title: "RRSO vs. Gesamtkosten – RaportFinansowy24",
+    description: "Warum die niedrigste Rate nicht immer der günstigste Kredit ist.",
+    eyebrow: "Ratenkredit",
+    heading: "RRSO vs. Gesamtkosten: Kredite richtig vergleichen",
+    intro: "Einfluss von Laufzeit, Gebühren und repräsentativem Beispiel.",
+    sections: [
+      {
+        heading: "Gleicher Betrag, gleiche Laufzeit",
+        paragraphs: ["Vergleichen Sie Angebote stets mit identischen Parametern."],
+        links: [{ label: "Kreditrechner öffnen", href: "/loan" }],
+      },
+    ],
+    faqs: [],
+  },
+  "/poradniki/jak-czytac-premie-za-konto": {
+    canonicalPath: "/poradniki/jak-czytac-premie-za-konto",
+    title: "Kontoprämien richtig lesen – RaportFinansowy24",
+    description: "Unterschied zwischen Direktbonus und bedingtem Cashback.",
+    eyebrow: "Bankkonten",
+    heading: "Kontoprämie richtig lesen: Direktbonus vs. Cashback",
+    intro: "Worauf Sie in Aktionsbedingungen vor Kontoeröffnung achten sollten.",
+    sections: [
+      {
+        heading: "Prämienarten trennen",
+        paragraphs: ["Prüfen Sie Karenzzeit, Aktivitätsbedingungen und Folgegebühren."],
+        links: [{ label: "Konten vergleichen", href: "/konta" }],
+      },
+    ],
+    faqs: [],
+  },
+  "/poradniki/hipoteka-wklad-wlasny-i-stopy": {
+    canonicalPath: "/poradniki/hipoteka-wklad-wlasny-i-stopy",
+    title: "Baufinanzierung & Eigenkapital – RaportFinansowy24",
+    description: "Eigenkapital, Marge, Zinsrisiko und Nebenkosten realistisch planen.",
+    eyebrow: "Baufinanzierung",
+    heading: "Baufinanzierung: Eigenkapital, Marge und Zinsrisiko",
+    intro: "Sichere Monatsraten statt Maximalbetrag.",
+    sections: [
+      {
+        heading: "Puffer einplanen",
+        paragraphs: ["Aktuelle Leitzinsen finden Sie auf nbp.pl und gpwbenchmark.pl."],
+        links: [{ label: "Hypothekenrechner öffnen", href: "/mortgage" }],
+      },
+    ],
+    faqs: [],
+  },
+  "/poradniki/jak-sprawdzic-firme-krs-nip": {
+    canonicalPath: "/poradniki/jak-sprawdzic-firme-krs-nip",
+    title: "Geschäftspartner per NIP & KRS prüfen – RaportFinansowy24",
+    description: "Checkliste für MF-Whitelist, KRS und Jahresabschlüsse (RDF).",
+    eyebrow: "Für Unternehmen (B2B)",
+    heading: "Geschäftspartner per NIP und KRS prüfen",
+    intro: "Öffentliche Registerdaten als Basis für die B2B-Risikoprüfung.",
+    sections: [
+      {
+        heading: "Basisprüfung vor Zahlung",
+        paragraphs: ["Prüfen Sie NIP, USt-Status, Vertretungsbefugnis und RDF-Abschlüsse."],
+        links: [{ label: "Zum B2B-Modul", href: "/firma" }],
+      },
+    ],
+    faqs: [],
+  },
 };
 
 export const SEO_ROUTE_ALIASES: Record<string, string> = {
@@ -568,6 +841,7 @@ export const SEO_ROUTE_ALIASES: Record<string, string> = {
   "/kredyt-hipoteczny": "/mortgage",
   "/banki": "/konta",
   "/konta-bankowe": "/konta",
+  "/oferty": "/konta",
   "/o-nas": "/about",
   "/about-us": "/about",
   "/spolka": "/firma",
