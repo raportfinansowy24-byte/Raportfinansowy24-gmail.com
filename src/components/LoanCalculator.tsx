@@ -2,7 +2,6 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { M2MOffer } from '../services/m2m.service';
 import { Zap, Gift, Briefcase, ShieldPlus, CreditCard, Shield, X, HelpCircle, Home, Car, Coins, Banknote, Wallet, Landmark, Clock, Calendar, Coffee, ThumbsUp, Minus, ThumbsDown, ArrowLeft, ArrowRight, PiggyBank, XCircle, Building2, ChevronDown, ChevronUp, TrendingUp, Download, Bookmark, ArrowLeftRight, FileText, ShieldAlert, CheckCircle2, Percent, SlidersHorizontal } from 'lucide-react';
-import { jsPDF } from 'jspdf';
 import { getAiRecommendedOffers, Offer } from '../services/aiOfferService';
 import { AiOfferRecommendations } from './AiOfferRecommendations';
 import { FinancialReportModal } from './FinancialReportModal';
@@ -1321,7 +1320,8 @@ export function LoanCalculator() {
       }
     }
 
-    const generatePdf = () => {
+    const generatePdf = async () => {
+      const { jsPDF } = await import('jspdf');
       const doc = new jsPDF();
       doc.setFontSize(18);
       doc.text(tr("Podsumowanie Raportu Finansowego", "Zusammenfassung des Finanzberichts"), 20, 20);

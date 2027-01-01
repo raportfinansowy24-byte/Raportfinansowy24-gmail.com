@@ -31,7 +31,7 @@ import {
   EDITORIAL_AUTHOR,
   EDITORIAL_GUIDES,
 } from '../data/editorialContent';
-import assistantRobotImg from '../assets/images/fintech_assistant_robot_1797741840895.jpg';
+import assistantRobotImg from '../assets/images/fintech_assistant_robot_1797741840895.webp';
 
 const SAMPLE_B2B_REPORT = {
   name: 'CD PROJEKT S.A.',
@@ -374,6 +374,10 @@ export function Home() {
                   '3D-Illustration des Finanzassistenten von RaportFinansowy24'
                 )}
                 referrerPolicy="no-referrer"
+                width={380}
+                height={380}
+                loading="lazy"
+                decoding="async"
                 onError={() => setImgFailed(true)}
                 className="relative z-10 w-full h-full object-contain rounded-3xl [mask-image:radial-gradient(circle,black_62%,transparent_98%)]"
               />
