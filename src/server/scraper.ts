@@ -1,4 +1,7 @@
-import * as cheerio from "cheerio";
+import { parse, parseFragment, type DefaultTreeAdapterTypes } from "parse5";
+
+type Parse5Element = DefaultTreeAdapterTypes.Element;
+type ChildNode = DefaultTreeAdapterTypes.Node;
 import crypto from "crypto";
 
 export const OFFER_CATEGORIES = [
@@ -165,10 +168,80 @@ export function sanitizePlainText(raw: string | undefined | null): string {
     .trim();
 }
 
+function isElement(node: ChildNode): node is Parse5Element {
+  return "tagName" in node && "attrs" in node;
+}
+
+function getAttr(el: Parse5Element, name: string): string | undefined {
+  return el.attrs.find((a) => a.name === name)?.value;
+}
+
+function hasClass(el: Parse5Element, cls: string): boolean {
+  const value = getAttr(el, "class");
+  return !!value && value.split(/\s+/).includes(cls);
+}
+
+function textContent(node: ChildNode): string {
+  if (node.nodeName === "#text") return (node as { value: string }).value;
+  if (!("childNodes" in node)) return "";
+  return node.childNodes.map((c) => textContent(c)).join("");
+}
+
+function collectElements(root: ChildNode, out: Parse5Element[] = []): Parse5Element[] {
+  if (isElement(root)) out.push(root);
+  if ("childNodes" in root) {
+    for (const child of root.childNodes) collectElements(child, out);
+  }
+  if (root.nodeName === "template") {
+    for (const child of (root as Parse5Element & { content: { childNodes: ChildNode[] } }).content.childNodes) {
+      collectElements(child, out);
+    }
+  }
+  return out;
+}
+
+function findFirstById(root: ChildNode, id: string): Parse5Element | null {
+  for (const el of collectElements(root)) {
+    if (getAttr(el, "id") === id) return el;
+  }
+  return null;
+}
+
+function findFirstByClass(root: ChildNode, cls: string): Parse5Element | null {
+  for (const el of collectElements(root)) {
+    if (hasClass(el, cls)) return el;
+  }
+  return null;
+}
+
+function findAllByClass(root: ChildNode, cls: string): Parse5Element[] {
+  return collectElements(root).filter((el) => hasClass(el, cls));
+}
+
+function findFirstDescendant(el: Parse5Element, pred: (n: Parse5Element) => boolean): Parse5Element | null {
+  for (const child of el.childNodes) {
+    for (const cand of collectElements(child)) {
+      if (pred(cand)) return cand;
+    }
+  }
+  return null;
+}
+
+function findAllDescendants(el: Parse5Element, pred: (n: Parse5Element) => boolean): Parse5Element[] {
+  const out: Parse5Element[] = [];
+  for (const child of el.childNodes) {
+    for (const cand of collectElements(child)) {
+      if (pred(cand)) out.push(cand);
+    }
+  }
+  return out;
+}
+
 export function extractDataKeyFromHtml(html: string): string | null {
   if (!html || typeof html !== "string") return null;
-  const $ = cheerio.load(html);
-  const rawKey = $("#category-campaigns").attr("data-key");
+  const doc = parse(html);
+  const el = findFirstById(doc, "category-campaigns");
+  const rawKey = el ? getAttr(el, "data-key") : undefined;
   if (!rawKey) return null;
   const key = rawKey.trim();
   if (!DATA_KEY_PATTERN.test(key)) return null;
@@ -196,10 +269,13 @@ export function deriveStableCampaignId(link: string): string | null {
   }
 }
 
-function extractExplicitPromoDate($: cheerio.CheerioAPI): string | undefined {
+function extractExplicitPromoDate(root: ChildNode): string | undefined {
+  const promoEl = collectElements(root).find((el) => getAttr(el, "data-promo-ends") !== undefined);
+  const promoTextEl =
+    findFirstByClass(root, "promo-end-date") || findFirstByClass(root, "product__promo-end");
   const raw =
-    $("[data-promo-ends]").first().attr("data-promo-ends") ||
-    $(".promo-end-date, .product__promo-end").first().text();
+    (promoEl ? getAttr(promoEl, "data-promo-ends") : undefined) ||
+    (promoTextEl ? textContent(promoTextEl) : undefined);
   const cleaned = sanitizePlainText(raw);
   if (!cleaned) return undefined;
   const isoMatch = cleaned.match(/\b(\d{4}-\d{2}-\d{2})\b/);
@@ -219,17 +295,24 @@ export function parseCampaignCardHtml(
   const category = normalizeCategory(categoryRaw);
   if (!category) return null;
 
-  const $ = cheerio.load(htmlString);
+  const root = parseFragment(htmlString);
+  const all = collectElements(root);
 
-  let name = sanitizePlainText($(".product__name a").first().text());
+  const nameContainer = all.find((el) => hasClass(el, "product__name")) || null;
+  const nameAnchor = nameContainer
+    ? findFirstDescendant(nameContainer, (n) => n.tagName === "a")
+    : null;
+  let name = sanitizePlainText(nameAnchor ? textContent(nameAnchor) : undefined);
   if (!name) {
-    name = sanitizePlainText($(".product__name").first().text());
+    name = sanitizePlainText(nameContainer ? textContent(nameContainer) : undefined);
   }
   if (!name) {
-    name = sanitizePlainText($(".product__legal").first().attr("data-title"));
+    const legal = all.find((el) => hasClass(el, "product__legal")) || null;
+    name = sanitizePlainText(legal ? getAttr(legal, "data-title") : undefined);
   }
 
-  const rawLink = $("a[data-href]").first().attr("data-href")?.trim() || "";
+  const linkEl = all.find((el) => el.tagName === "a" && getAttr(el, "data-href") !== undefined) || null;
+  const rawLink = (linkEl ? getAttr(linkEl, "data-href") : undefined)?.trim() || "";
   if (!name || !rawLink) return null;
   if (!isAllowedPartnerUrl(rawLink)) return null;
 
@@ -237,25 +320,36 @@ export function parseCampaignCardHtml(
   if (!id) return null;
 
   const featureSet = new Set<string>();
-  $(".product__features li").each((_, el) => {
-    const text = sanitizePlainText($(el).text());
-    if (text) featureSet.add(text);
-  });
+  for (const container of all.filter((el) => hasClass(el, "product__features"))) {
+    for (const li of findAllDescendants(container, (n) => n.tagName === "li")) {
+      const text = sanitizePlainText(textContent(li));
+      if (text) featureSet.add(text);
+    }
+  }
   const features = Array.from(featureSet);
 
   const params: Record<string, string> = {};
-  $(".product__params .param").each((_, el) => {
-    const label = sanitizePlainText($(el).find(".param__label").text()).toLowerCase();
-    const value = sanitizePlainText($(el).find(".param__value").text());
-    if (label && value) {
-      params[label] = value;
+  for (const container of all.filter((el) => hasClass(el, "product__params"))) {
+    for (const paramEl of findAllDescendants(container, (n) => hasClass(n, "param"))) {
+      const labelEl = findFirstDescendant(paramEl, (n) => hasClass(n, "param__label"));
+      const valueEl = findFirstDescendant(paramEl, (n) => hasClass(n, "param__value"));
+      const label = sanitizePlainText(labelEl ? textContent(labelEl) : undefined).toLowerCase();
+      const value = sanitizePlainText(valueEl ? textContent(valueEl) : undefined);
+      if (label && value) {
+        params[label] = value;
+      }
     }
-  });
+  }
 
-  const descriptionRaw = sanitizePlainText(
-    $(".product__description, .product__lead, .product__subtitle").first().text()
-  );
-  const promoEndsAt = extractExplicitPromoDate($);
+  const descriptionEl =
+    all.find(
+      (el) =>
+        hasClass(el, "product__description") ||
+        hasClass(el, "product__lead") ||
+        hasClass(el, "product__subtitle")
+    ) || null;
+  const descriptionRaw = sanitizePlainText(descriptionEl ? textContent(descriptionEl) : undefined);
+  const promoEndsAt = extractExplicitPromoDate(root);
 
   return {
     id,
