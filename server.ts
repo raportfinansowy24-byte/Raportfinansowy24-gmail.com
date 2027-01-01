@@ -1,4 +1,5 @@
 import express from "express";
+import compression from "compression";
 import cors from "cors";
 import rateLimit from "express-rate-limit";
 import path from "path";
@@ -33,6 +34,7 @@ import { buildSourceTag, sanitizeAttributionValue, sanitizeContentAttribution } 
 
 async function startServer() {
   const app = express();
+  app.use(compression());
   app.set("trust proxy", 1);
   const PORT = process.env.PORT ? Number(process.env.PORT) : 3000;
 
@@ -1075,7 +1077,23 @@ Odpowiedz wyłącznie w formacie JSON po polsku.`;
     } catch (e) {
       console.warn("[Server] Vite middleware initialization skipped/failed, serving static files:", e);
       const distPath = path.join(process.cwd(), "dist");
-      app.use(express.static(distPath, { index: false }));
+      app.use(
+        express.static(distPath, {
+          index: false,
+          // Assety z hashem Vite (/assets/*) są niezmienne między wydaniami →
+          // rok cache immutable (koniec re-walidacji ETag przy max-age=0).
+          // HTML celowo no-cache: musi szybko złapać nowy hash po wdrożeniu.
+          setHeaders(res, filePath) {
+            if (filePath.includes("/assets/") || filePath.includes("\\assets\\")) {
+              res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+            } else if (/\.(woff2?|webp|avif|png|jpe?g|svg|ico)$/i.test(filePath)) {
+              res.setHeader("Cache-Control", "public, max-age=2592000, immutable");
+            } else if (filePath.endsWith(".html")) {
+              res.setHeader("Cache-Control", "no-cache");
+            }
+          },
+        })
+      );
       const template = await fs.readFile(path.join(distPath, "index.html"), "utf8");
       app.use((req, res) => {
         if (req.path.includes(".") || req.path.startsWith("/api/")) {
@@ -1088,7 +1106,23 @@ Odpowiedz wyłącznie w formacie JSON po polsku.`;
     }
   } else {
     const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath, { index: false }));
+    app.use(
+        express.static(distPath, {
+          index: false,
+          // Assety z hashem Vite (/assets/*) są niezmienne między wydaniami →
+          // rok cache immutable (koniec re-walidacji ETag przy max-age=0).
+          // HTML celowo no-cache: musi szybko złapać nowy hash po wdrożeniu.
+          setHeaders(res, filePath) {
+            if (filePath.includes("/assets/") || filePath.includes("\\assets\\")) {
+              res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+            } else if (/\.(woff2?|webp|avif|png|jpe?g|svg|ico)$/i.test(filePath)) {
+              res.setHeader("Cache-Control", "public, max-age=2592000, immutable");
+            } else if (filePath.endsWith(".html")) {
+              res.setHeader("Cache-Control", "no-cache");
+            }
+          },
+        })
+      );
     const template = await fs.readFile(path.join(distPath, "index.html"), "utf8");
     // In Express 5, catch-all fallback uses app.use middleware to avoid pathToRegexpError
     app.use((req, res) => {

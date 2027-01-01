@@ -384,7 +384,7 @@ export function CompanyAnalysis() {
         reportId: `RF24-${Date.now().toString().slice(-6)}`,
         generatedAt: new Date().toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric' })
       };
-      generateCompanyAuditPdf(report, language);
+      void generateCompanyAuditPdf(report, language).catch((e) => console.error('[PDF] Błąd generowania raportu:', e));
       setPdfDownloaded(true);
       setTimeout(() => setPdfDownloaded(false), 3500);
     } catch (err) {

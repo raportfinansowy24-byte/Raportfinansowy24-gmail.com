@@ -1,4 +1,3 @@
-import { jsPDF } from 'jspdf';
 import { CompanyRecord, CompanyFinancials, AiCompanyDiagnostic, CompanyAuditReport, CompanySearchSuggestion } from '../types/company';
 import { cleanNip, validateNip, formatNip, isValidNip, NipValidationResult } from '../utils/nipValidator';
 import { getCurrentLanguage, Language } from '../context/LanguageContext';
@@ -179,11 +178,12 @@ export function sanitizeForPdf(text: string | undefined | null): string {
 }
 
 // Generate an official B2B Audit PDF report
-export function generateCompanyAuditPdf(
+export async function generateCompanyAuditPdf(
   report: CompanyAuditReport,
   lang: Language = getCurrentLanguage()
-): void {
+): Promise<void> {
   const isDe = lang === 'de';
+  const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
